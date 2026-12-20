@@ -28,8 +28,29 @@ your computer.
 
    ![First run](docs/screenshots/onboarding.png)
 
-Windows 10 and 11 are supported. A macOS build is not available to download
-yet; see [Running it from source](#running-it-from-source).
+### On a Mac
+
+1. **Download** the `.dmg` from the
+   [latest release](https://github.com/ElectricGamer61/OpenTime/releases/latest):
+   `mac-arm64` for an Apple Silicon Mac (M1 or newer), `mac-x64` for an Intel one.
+   Not sure? Apple menu, **About This Mac**: "Chip: Apple M..." means Apple Silicon.
+2. **Open it and drag OpenTime into Applications.**
+3. **Open OpenTime.** macOS will refuse the first time, because OpenTime is not
+   notarised by Apple (that needs a paid developer account). Go to **System
+   Settings, Privacy & Security**, scroll down, and click **Open Anyway**. You
+   only do this once.
+4. **Allow two permissions when asked**, both under System Settings, Privacy &
+   Security: **Accessibility** and **Screen Recording**. macOS requires them for
+   any app to read the name of the window in front. OpenTime never takes a
+   screenshot. The first time each browser is in front, macOS also asks to let
+   OpenTime read that browser's address; click **OK**.
+
+OpenTime then lives in the menu bar at the top of the screen and tracks in the
+background. Click its icon to open the window. Turn on **Settings, General,
+Start when I sign in** so it is always running. On a Mac it does not update
+itself: download the newer `.dmg` and drag it over the old one; your data is kept.
+
+Windows 10 and 11, and macOS 12 or newer, are supported.
 
 ## Using it
 
@@ -96,8 +117,8 @@ too if you want it gone.
 **Seeing your day**
 - Calendar: your day as a timeline, by project or by app. Day, week, month and year.
 - Today: time tracked, focus time, distraction, focus score, highlights.
-- Activity: every session, unfolded.
-- Reports: any week, month, quarter, year or custom range.
+- Needs sorting: the apps and sites with time in no project. Pick a project
+  once and all of it is filed, past and future.
 - Insights: your best focus hours, meeting load, top distraction, compared with your own average.
 
 **Fixing mistakes**
@@ -246,12 +267,6 @@ song is a public-domain NOAA field recording, bundled locally with its source
 and license on record in [`docs/audio-licenses.md`](docs/audio-licenses.md).
 Nothing is streamed.
 
-**Reports over any range.** Week, month, quarter, year, or two dates you pick.
-Stepping is by the calendar — the month before March is February, not thirty days
-ago — and a custom range slides by its own length. Short ranges get a column per
-day, a month also gets a real calendar grid, and a year gets a cell per day laid
-out in week columns.
-
 **Light and dark.** Both themes ship and both are looked at — `npx electron
 scripts/screenshot.cjs <dir> --theme=both` captures each view in each, and
 refuses to write a capture whose resolved `color-scheme` is not the one asked
@@ -261,7 +276,6 @@ for. Settings, General, Appearance follows the OS or pins one; first run asks.
 that restores everything. The data is one plain-JSON file per day in a folder you
 can open, copy or delete.
 
-![Reports](docs/screenshots/reports.png)
 
 ---
 
@@ -349,7 +363,7 @@ src/
     state/         one data hook, plus a browser-only fallback client
     lib/           entry folding and column layout, colour, formatting
     components/    day grid, detail popover, summary panel, charts, inspector
-    views/         Dashboard, Calendar, Activity, Projects, Goals, Reports, Settings
+    views/         Today (Dashboard), Calendar, Projects, Goals, Settings
   shared/ipc.ts  channel names and the typed API both sides implement
 tests/           vitest, node environment
 ```

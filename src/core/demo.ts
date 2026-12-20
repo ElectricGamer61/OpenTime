@@ -77,6 +77,9 @@ const WORK_ACTIVITIES: DemoActivity[] = [
   { app: 'Zoom', titles: ['Weekly sync'], weight: 2, minutes: [25, 50] },
   { app: 'chrome', titles: ['Watch Later - YouTube'], url: 'youtube.com', weight: 4, minutes: [4, 22] },
   { app: 'chrome', titles: ['r/programming'], url: 'reddit.com', weight: 3, minutes: [3, 18] },
+  // Two that match no starter project, so there is something left to sort.
+  { app: 'Spotify', titles: ['Liked Songs'], weight: 1, minutes: [3, 9] },
+  { app: 'chrome', titles: ['Flights to Lisbon'], url: 'kayak.com', weight: 1, minutes: [4, 12] },
 ]
 
 function pick(rng: () => number, activities: DemoActivity[]): DemoActivity {

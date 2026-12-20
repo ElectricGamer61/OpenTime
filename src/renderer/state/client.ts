@@ -16,7 +16,7 @@
 import { dayKey, lastNDayKeys } from '../../core/day'
 import { generateDemoDay, DemoSampleStream } from '../../core/demo'
 import { defaultState } from '../../core/defaults'
-import { resolveCategory, classifyProductivity } from '../../core/categorize'
+import { resolveCategory, classifyProductivity, resortSessions } from '../../core/categorize'
 import {
   applySessionEdit,
   claimIdleBlock,
@@ -125,6 +125,14 @@ function createBrowserFallback(): OpenTimeApi {
   }
 
   const notify = () => listeners.forEach((fn) => fn())
+
+  /** As the desktop app does: a new project or rule also sorts past time. */
+  const resort = () => {
+    for (const k of Object.keys(state.sessionsByDay)) {
+      const sorted = resortSessions(state.sessionsByDay[k], state.rules, state.projects)
+      if (sorted) state.sessionsByDay[k] = sorted
+    }
+  }
 
   const applyEdit = (edit: SessionEdit): EditResult => {
     const k = edit.dayKey
@@ -240,11 +248,13 @@ function createBrowserFallback(): OpenTimeApi {
     },
     async saveProjects(projects: Project[]) {
       state.projects = projects
+      resort()
       notify()
       return projects
     },
     async saveRules(rules: CategoryRule[]) {
       state.rules = rules
+      resort()
       notify()
       return rules
     },

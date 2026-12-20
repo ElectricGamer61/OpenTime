@@ -38,8 +38,16 @@ const TRAY_REPRESENTATIONS: Array<{ file: string; scaleFactor: number }> = [
 export function trayIcon(): Electron.NativeImage {
   const trayDir = path.join(resourceRoot(), 'tray')
   const image = nativeImage.createEmpty()
-  for (const { file, scaleFactor } of TRAY_REPRESENTATIONS) {
+  // A Mac menu bar has two densities, and its icons are 16 points tall.
+  const sizes =
+    process.platform === 'darwin'
+      ? TRAY_REPRESENTATIONS.filter((r) => r.scaleFactor === 1 || r.scaleFactor === 2)
+      : TRAY_REPRESENTATIONS
+  for (const { file, scaleFactor } of sizes) {
     image.addRepresentation({ scaleFactor, buffer: nativeImage.createFromPath(path.join(trayDir, file)).toPNG() })
   }
+  // A template image: macOS draws its shape in the menu bar's own colour, so
+  // it stays visible on a light or dark bar like every other menu-bar icon.
+  if (process.platform === 'darwin') image.setTemplateImage(true)
   return image
 }

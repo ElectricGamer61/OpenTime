@@ -79,8 +79,20 @@ module.exports = {
     releaseType: 'release',
   },
   mac: {
-    target: ['dmg'],
+    // One .dmg per chip: Apple Silicon (arm64) and Intel (x64).
+    target: [{ target: 'dmg', arch: ['arm64', 'x64'] }],
+    artifactName: 'OpenTime-${version}-mac-${arch}.${ext}',
     category: 'public.app-category.productivity',
     icon: 'build/icon.icns',
+    // Ad-hoc signed: there is no Apple developer certificate, but an Apple
+    // Silicon Mac refuses to start an app with no signature at all. This is
+    // enough to run it; Gatekeeper still asks once, the first time it opens.
+    identity: '-',
+    // What macOS shows when it asks for the permission that lets OpenTime
+    // read the address of the page in front (it asks once per browser).
+    extendInfo: {
+      NSAppleEventsUsageDescription:
+        'OpenTime reads the address of the page you are on, so it knows which site your time went to. Only the site name is kept.',
+    },
   },
 }

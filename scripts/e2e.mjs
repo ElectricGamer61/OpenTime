@@ -180,7 +180,7 @@ async function main() {
   // grandchild — which then survives the run, holds the CDP port, and makes the
   // NEXT run silently attach to a stale instance. Own the process group.
   const child = spawn(path.join(ROOT, 'node_modules/electron/dist/electron'),
-    ['.', `--user-data-dir=${USER_DATA}`, '--disable-gpu', `--inspect=${INSPECT_PORT}`,
+    ['.', `--user-data-dir=${USER_DATA}`, '--disable-gpu', '--test-offscreen', `--inspect=${INSPECT_PORT}`,
      `--remote-debugging-port=${PORT}`, '--remote-allow-origins=*'], {
     cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], detached: true,
   })
@@ -907,6 +907,33 @@ async function main() {
       : forget.after === 0 && forget.gone
         ? pass('a project shows what it learned, and can forget it', forget.line.replace('Forget', '').trim())
         : fail('a project shows what it learned, and can forget it', JSON.stringify(forget))
+
+    // Needs sorting: filing an app or site under a project sorts the time
+    // already recorded, across every stored day, not just what comes next.
+    const sorting = await s.eval(`${REACT_SET}
+      const unsortedIn = async (match) => {
+        const boot = await window.opentime.getBootstrap()
+        const days = await window.opentime.getRange(boot.historyKeys)
+        return days.flatMap(d => d.sessions).filter(x => x.category === 'Uncategorized' && (x.url || x.app).toLowerCase() === match)
+      }
+      const row = document.querySelector('.unsorted-row')
+      if (!row) return { err: 'no Needs sorting list' }
+      const label = row.querySelector('b').textContent.trim()
+      const match = label.toLowerCase()
+      const before = (await unsortedIn(match)).length
+      setVal(row.querySelector('select'), 'QA Project')
+      await new Promise(r => setTimeout(r, 1500))
+      const boot = await window.opentime.getBootstrap()
+      const days = await window.opentime.getRange(boot.historyKeys)
+      const filed = days.flatMap(d => d.sessions).filter(x => x.category === 'QA Project' && (x.url || x.app).toLowerCase() === match).length
+      const stillListed = [...document.querySelectorAll('.unsorted-row b')].some(b => b.textContent.trim() === label)
+      return { label, before, after: (await unsortedIn(match)).length, filed, stillListed,
+               rule: boot.rules.some(r => r.match === match && r.category === 'QA Project') }
+    `)
+    sorting.err ? fail('filing an app under a project sorts its past time too', sorting.err)
+      : sorting.before > 0 && sorting.after === 0 && sorting.filed >= sorting.before && sorting.rule && !sorting.stillListed
+        ? pass('filing an app under a project sorts its past time too', `${sorting.label}: ${sorting.before} blocks → QA Project`)
+        : fail('filing an app under a project sorts its past time too', JSON.stringify(sorting))
 
     const rules = await s.eval(`
       const before = (await window.opentime.getBootstrap()).rules.length

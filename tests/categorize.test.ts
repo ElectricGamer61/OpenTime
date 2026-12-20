@@ -11,13 +11,16 @@ import {
   pageTitle,
   readAddress,
   resolveCategory,
+  resortSessions,
+  ruleForGroup,
   titleNamesSite,
   UNCATEGORIZED,
   unlearnWords,
+  unsortedGroups,
   urlHost,
   wordsOf,
 } from '../src/core/categorize'
-import type { CategoryRule, Project } from '../src/core/types'
+import type { CategoryRule, Project, Session } from '../src/core/types'
 
 const projects: Project[] = [
   { id: 'p1', name: 'OpenTime', color: '#fff', keywords: ['opentime', 'localhost:5273'] },
@@ -427,5 +430,63 @@ describe('explainMatch', () => {
     expect(explainMatch('learned', ['introduction', 'video'])).toContain('“introduction” and “video”')
     expect(explainMatch('context')).toContain('stayed with the work around it')
     expect(explainMatch(undefined)).toBeNull()
+  })
+})
+
+describe('sorting what nothing claimed', () => {
+  const row = (patch: Partial<Session>): Session => ({
+    id: Math.random().toString(36).slice(2),
+    category: UNCATEGORIZED,
+    app: 'Google Chrome',
+    title: 'AP Classroom - Google Chrome',
+    url: 'apclassroom.collegeboard.org',
+    productivity: 'neutral',
+    startTime: 0,
+    endTime: 600_000,
+    durationSeconds: 600,
+    ...patch,
+  })
+  const school: Project = { id: 'p_school', name: 'School', color: '#fff', keywords: [] }
+
+  it('groups unsorted time by site for browsers and by app otherwise, biggest first', () => {
+    const groups = unsortedGroups([
+      row({}),
+      row({ durationSeconds: 300 }),
+      row({ app: 'DaVinci Resolve', title: 'DaVinci Resolve - Intro', url: '', durationSeconds: 2000 }),
+      row({ category: 'School' }),
+      row({ edited: true, durationSeconds: 9999 }),
+    ])
+    expect(groups.map((g) => [g.kind, g.match, g.seconds])).toEqual([
+      ['app', 'davinci resolve', 2000],
+      ['site', 'apclassroom.collegeboard.org', 900],
+    ])
+    expect(groups[0].titles).toEqual(['Intro'])
+  })
+
+  it('files a group with one rule, and that rule sorts the past too', () => {
+    const [group] = unsortedGroups([row({})])
+    const rule = ruleForGroup(group, 'School', 'r1')
+    expect(rule).toMatchObject({ kind: 'keyword', match: 'apclassroom.collegeboard.org', category: 'School' })
+
+    const sorted = resortSessions([row({}), row({ url: 'x.com', title: 'Home / X' })], [rule], [school])!
+    expect(sorted[0]).toMatchObject({ category: 'School', productivity: 'productive', match: 'keyword-rule' })
+    expect(sorted[1].category).toBe(UNCATEGORIZED)
+  })
+
+  it('sorts past time when a project is added, by its name alone', () => {
+    const past = row({ app: 'DaVinci Resolve', title: 'DaVinci Resolve - BBD Opentime', url: '' })
+    const project: Project = { id: 'p_open', name: 'OpenTime', color: '#fff', keywords: [] }
+    expect(resortSessions([past], [], [project])![0]).toMatchObject({
+      category: 'OpenTime',
+      projectId: 'p_open',
+      match: 'name',
+    })
+  })
+
+  it('never moves a block the user filed, and reports when nothing changed', () => {
+    const mine = row({ edited: true, title: 'OpenTime notes' })
+    const manual = row({ source: 'manual', title: 'OpenTime call' })
+    const project: Project = { id: 'p_open', name: 'OpenTime', color: '#fff', keywords: [] }
+    expect(resortSessions([mine, manual], [], [project])).toBeNull()
   })
 })
