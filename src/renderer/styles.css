@@ -907,14 +907,6 @@ button.update-chip:hover {
   color: var(--distracting);
   background: var(--distracting-wash);
 }
-
-.btn .btn-icon {
-  width: 14px;
-  height: 14px;
-  flex: 0 0 14px;
-  opacity: 0.9;
-}
-
 /* A square button that is only its glyph. Used wherever a labelled button
    would crowd a dense row: the rail's collapse control, date navigation, and
    the popover's edit / delete / close cluster. */
@@ -2238,14 +2230,6 @@ button.update-chip:hover {
     opacity: 1;
   }
 }
-
-/* ── Session table ──────────────────────────────────────────────────────── */
-
-.session-table {
-  display: grid;
-  gap: 1px;
-}
-
 .session-row {
   display: grid;
   grid-template-columns: 138px 138px minmax(0, 1.4fr) minmax(0, 1fr) 62px 46px;
@@ -2257,17 +2241,7 @@ button.update-chip:hover {
   color: var(--text-dim);
   transition: background var(--fast) var(--ease);
 }
-
-.session-row:hover {
-  background: var(--surface-2);
-}
-
 .session-time,
-.session-len,
-.session-flag {
-  font-variant-numeric: tabular-nums;
-}
-
 .session-cat {
   display: inline-flex;
   align-items: center;
@@ -2275,49 +2249,18 @@ button.update-chip:hover {
   min-width: 0;
   color: var(--text);
 }
-
-.session-cat i {
-  width: 8px;
-  height: 8px;
-  flex: 0 0 8px;
-  border-radius: 2px;
-}
-
 .session-cat,
-.session-title,
-.session-app {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .session-title {
   color: var(--text);
 }
-
-.session-app {
-  color: var(--text-faint);
-}
-
 .session-len {
   text-align: right;
   color: var(--text);
   font-weight: 550;
 }
-
-.session-flag {
-  text-align: right;
-  color: var(--text-faint);
-}
-
 .session-flag.productive {
   color: var(--productive);
 }
-
-.session-flag.distracting {
-  color: var(--distracting);
-}
-
 @media (max-width: 1180px) {
   .calendar {
     grid-template-columns: minmax(0, 1fr) 264px;
@@ -3220,13 +3163,6 @@ button.update-chip:hover {
 .project-add {
   margin-top: 14px;
 }
-
-.swatch-dot {
-  width: 14px;
-  height: 14px;
-  border-radius: 4px;
-}
-
 /* A bare colour input is a hard-edged OS rectangle. Rounding it to match the
    swatches used everywhere else takes overriding the shadow-DOM parts. */
 .project-card input[type='color'] {
@@ -3842,52 +3778,20 @@ button.update-chip:hover {
 }
 
 /* ── Reporting ranges ───────────────────────────────────────────────────── */
-
-.range-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-3);
-  flex-wrap: wrap;
-  margin-bottom: var(--gap-3);
-}
-
 .range-step {
   display: flex;
   align-items: center;
   gap: var(--gap-1);
 }
-
-.range-current {
-  min-width: 132px;
-  text-align: center;
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
 .range-custom {
   display: flex;
   align-items: center;
   gap: var(--gap-1);
   color: var(--text-faint);
 }
-
-.range-custom .input {
-  width: 148px;
-  font-variant-numeric: tabular-nums;
-}
-
 .range-dash {
   color: var(--text-faint);
 }
-
-.range-count {
-  margin-left: auto;
-  font-size: 11.5px;
-  color: var(--text-faint);
-  font-variant-numeric: tabular-nums;
-}
-
 .range-loading {
   display: grid;
   place-items: center;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { summarizeDay } from '../src/core/aggregate'
-import { buildInsights, buildRangeInsights, hourlyFocus, peakFocusWindow } from '../src/core/insights'
+import { buildInsights, hourlyFocus, peakFocusWindow } from '../src/core/insights'
 import type { CalendarEvent, Session } from '../src/core/types'
 
 const at = (h: number, m = 0) => new Date(2026, 2, 14, h, m, 0, 0).getTime()
@@ -138,31 +138,5 @@ describe('buildInsights', () => {
     const summary = summarizeDay('2026-03-14', sessions)
     const insights = buildInsights({ today: summary, sessions, week: [], dayStartHour })
     expect(insights[0].weight).toBeGreaterThanOrEqual(insights[insights.length - 1].weight)
-  })
-})
-
-describe('buildRangeInsights', () => {
-  it('says nothing about a range with almost no data', () => {
-    expect(buildRangeInsights([summarizeDay('2026-03-14', [])], 4)).toEqual([])
-  })
-
-  it('notices that no day in the range had a deep block', () => {
-    const days = ['2026-03-10', '2026-03-11', '2026-03-12', '2026-03-13'].map((key) =>
-      summarizeDay(key, [
-        session(`a-${key}`, at(9), at(9, 20)),
-        session(`b-${key}`, at(10), at(10, 20), { category: 'Communication', productivity: 'neutral' }),
-        session(`c-${key}`, at(11), at(11, 20)),
-      ])
-    )
-    expect(buildRangeInsights(days, 4).map((i) => i.id)).toContain('range-no-deep')
-  })
-
-  it('reports a heavily scheduled period', () => {
-    const days = ['2026-03-10', '2026-03-11'].map((key) =>
-      summarizeDay(key, [session(`a-${key}`, at(9), at(13))], [], [
-        { id: `e-${key}`, title: 'Sync', start: at(9), end: at(11), source: 'google' },
-      ])
-    )
-    expect(buildRangeInsights(days, 4).map((i) => i.id)).toContain('range-meetings')
   })
 })

@@ -26,8 +26,6 @@ const THEMES = themeArg === 'both' ? ['light', 'dark'] : [themeArg || 'dark']
 const TABS = [
   { tab: 'Calendar', file: 'calendar.png' },
   { tab: 'Today', file: 'dashboard.png' },
-  { tab: 'Activity', file: 'activity.png' },
-  { tab: 'Reports', file: 'reports.png' },
   { tab: 'Projects', file: 'projects.png' },
   { tab: 'Goals', file: 'goals.png' },
   { tab: 'Settings', file: 'settings.png' },

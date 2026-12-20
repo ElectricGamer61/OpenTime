@@ -139,11 +139,6 @@ export function defaultState(): PersistedState {
   }
 }
 
-/** Colour lookup for a category name, falling back to a neutral slate. */
-export function projectColor(projects: Project[], category: string): string {
-  return projects.find((p) => p.name === category)?.color || '#64748b'
-}
-
 // ── Validation ───────────────────────────────────────────────────────────────
 
 const POLL_RANGE: [number, number] = [1, 300]

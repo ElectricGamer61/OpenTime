@@ -776,60 +776,6 @@ async function main() {
         ? pass('run a Pomodoro cycle end to end', 'work → pause (sealed) → resume (reopened) → skip to break → stop')
         : fail('run a Pomodoro cycle end to end', JSON.stringify(pomodoro))
 
-    // ── 8. Activity: the raw record ────────────────────────────────────────
-    await clickTab(s, 'Activity')
-    await shoot(s, '03-activity.png')
-    const activity = await s.eval(`
-      const key = ${JSON.stringify(boot.today.dayKey)}
-      const d = await window.opentime.getDay(key)
-      const rows = document.querySelectorAll('.session-row').length
-      const seg = [...document.querySelectorAll('.seg button')].find(b => /this week/i.test(b.textContent))
-      const before = [...document.querySelectorAll('.bar-row')].length
-      seg.click(); await new Promise(r => setTimeout(r, 700))
-      return { rows, stored: d.sessions.length, weekOn: seg.classList.contains('on'),
-               bars: [...document.querySelectorAll('.bar-row')].length, before }
-    `)
-    activity.rows === activity.stored && activity.rows > 0
-      ? pass('Activity lists every stored session unfolded', `${activity.rows} rows`)
-      : fail('Activity lists every stored session unfolded', JSON.stringify(activity))
-    activity.weekOn && activity.bars > 0
-      ? pass('Activity switches between the day and the week', `${activity.bars} breakdown rows`)
-      : fail('Activity switches between the day and the week', JSON.stringify(activity))
-
-    // ── 9. Reports: ranges are real, not decorative ────────────────────────
-    await clickTab(s, 'Reports')
-    await shoot(s, '04-reports.png')
-    const reports = await s.eval(`
-      const pick = (label) => [...document.querySelectorAll('.range-bar .seg button')].find(b => b.textContent.trim() === label)
-      const seen = {}
-      for (const label of ['Week', 'Month', 'Quarter', 'Year']) {
-        const b = pick(label)
-        if (!b) return { err: 'no ' + label + ' range' }
-        b.click(); await new Promise(r => setTimeout(r, 1400))
-        seen[label] = {
-          count: document.querySelector('.range-count')?.textContent.trim(),
-          current: document.querySelector('.range-current')?.textContent.trim(),
-          stats: document.querySelectorAll('.stat').length,
-          heat: !!document.querySelector('.heat-grid'),
-          month: !!document.querySelector('.month-cal'),
-        }
-      }
-      pick('Month').click(); await new Promise(r => setTimeout(r, 1200))
-      const was = document.querySelector('.range-current')?.textContent.trim()
-      document.querySelector('.range-step button[title="Previous period"]').click()
-      await new Promise(r => setTimeout(r, 1400))
-      const stepped = document.querySelector('.range-current')?.textContent.trim()
-      pick('Custom').click(); await new Promise(r => setTimeout(r, 900))
-      const custom = { from: !!document.querySelector('input[aria-label="Range start"]'),
-                       to: !!document.querySelector('input[aria-label="Range end"]') }
-      return { seen, was, stepped, custom }
-    `)
-    reports.err ? fail('Reports ranges all resolve', reports.err)
-      : reports.seen.Week.stats === 4 && reports.seen.Month.month && reports.seen.Year.heat &&
-        reports.stepped && reports.stepped !== reports.was && reports.custom.from && reports.custom.to
-        ? pass('Reports ranges all resolve and step', `week=${reports.seen.Week.count}, year=${reports.seen.Year.count}, ${reports.was} → ${reports.stepped}`)
-        : fail('Reports ranges all resolve and step', JSON.stringify(reports))
-
     // ── 10. Goals ──────────────────────────────────────────────────────────
     await clickTab(s, 'Goals')
     await shoot(s, '05-goals.png')
@@ -885,33 +831,6 @@ async function main() {
       : goalsDay.tab === 'Calendar' && goalsDay.grid
         ? pass('a day on the Goals week chart opens the calendar', `${goalsDay.label} → Calendar`)
         : fail('a day on the Goals week chart opens the calendar', JSON.stringify(goalsDay))
-
-    // The scope control moves the breakdowns onto the week; the subtitle has to
-    // move with them, or the header contradicts the numbers under it.
-    await clickTab(s, 'Activity')
-    const scope = await s.eval(`
-      const sub = () => document.querySelector('.page-sub')?.textContent.trim()
-      const seg = [...document.querySelectorAll('.page-head .seg button')]
-      const week = seg.find(b => /this week/i.test(b.textContent))
-      const day = seg.find(b => /this day/i.test(b.textContent))
-      if (!week || !day) return { err: 'no day/week scope control on Activity' }
-      const onDay = sub()
-      week.click(); await new Promise(r => setTimeout(r, 700))
-      const onWeek = sub()
-      // The table below stays on one day whatever the toggle says, so it has
-      // to name that day rather than let the reader assume it followed.
-      const table = [...document.querySelectorAll('.card')].find(
-        c => /everything recorded/i.test(c.querySelector('.card-title')?.textContent || '')
-      )
-      const tableHint = table?.querySelector('.hint')?.textContent.trim()
-      day.click(); await new Promise(r => setTimeout(r, 500))
-      return { onDay, onWeek, back: sub(), tableHint }
-    `)
-    scope.err ? fail('the Activity scope control retitles the page', scope.err)
-      : scope.onWeek && scope.onWeek !== scope.onDay && scope.back === scope.onDay &&
-        scope.tableHint && scope.onDay.startsWith(scope.tableHint.split(' · ')[0])
-        ? pass('the Activity scope control retitles the page', `${scope.onDay} ⇄ ${scope.onWeek}`)
-        : fail('the Activity scope control retitles the page', JSON.stringify(scope))
 
     // ── 11. Projects & rules ───────────────────────────────────────────────
     await clickTab(s, 'Projects')
@@ -1288,7 +1207,7 @@ async function main() {
       : fail('remove demo data clears exactly the seeded days', JSON.stringify(demo))
 
     // ── 17. Every view survives an empty store ─────────────────────────────
-    const views = ['Today', 'Calendar', 'Activity', 'Projects', 'Goals', 'Reports', 'Settings']
+    const views = ['Today', 'Calendar', 'Projects', 'Goals', 'Settings']
     const broken = []
     for (const view of views) {
       await clickTab(s, view)

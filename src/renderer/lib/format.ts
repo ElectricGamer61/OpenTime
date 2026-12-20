@@ -74,25 +74,3 @@ export function productivityColor(kind: string): string {
   return PRODUCTIVITY_COLORS[kind] || 'var(--neutral)'
 }
 
-/**
- * Translucent fill derived from a project colour, so the timeline is scannable
- * by project at a glance while the left border still carries productivity.
- * Accepts `#rgb` and `#rrggbb`; anything else falls back to a neutral wash.
- */
-export function blockFill(color: string, alpha = 0.16): string {
-  const hex = color?.trim().replace('#', '')
-  const full =
-    hex?.length === 3
-      ? hex
-          .split('')
-          .map((c) => c + c)
-          .join('')
-      : hex
-  if (!full || full.length !== 6 || !/^[0-9a-f]{6}$/i.test(full)) {
-    return `rgba(148, 163, 184, ${alpha})`
-  }
-  const r = parseInt(full.slice(0, 2), 16)
-  const g = parseInt(full.slice(2, 4), 16)
-  const b = parseInt(full.slice(4, 6), 16)
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`
-}
