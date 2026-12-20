@@ -43,27 +43,3 @@ export function noiseSource(audio: BaseAudioContext, kind: 'white' | 'brown'): A
   source.loop = true
   return source
 }
-
-/**
- * Sparse random impulses — the pop/crackle texture of old vinyl, not a
- * texture "noise" already covers. Amplitude decays per-click so it reads as
- * dust rather than static.
- */
-export function crackleSource(audio: BaseAudioContext, seconds = 8): AudioBufferSourceNode {
-  const buffer = audio.createBuffer(1, audio.sampleRate * seconds, audio.sampleRate)
-  const data = buffer.getChannelData(0)
-  const clicksPerSecond = 6
-  const total = Math.floor(seconds * clicksPerSecond)
-  for (let i = 0; i < total; i += 1) {
-    const at = Math.floor(Math.random() * data.length)
-    const amp = 0.15 + Math.random() * 0.5
-    const len = 8 + Math.floor(Math.random() * 24)
-    for (let j = 0; j < len && at + j < data.length; j += 1) {
-      data[at + j] += (Math.random() * 2 - 1) * amp * (1 - j / len)
-    }
-  }
-  const source = audio.createBufferSource()
-  source.buffer = buffer
-  source.loop = true
-  return source
-}

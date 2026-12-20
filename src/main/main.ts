@@ -100,6 +100,8 @@ let updater: Updater | null = null
  * a session nobody ended is supposed to have run.
  */
 let activeFocus: ActiveFocus | null = null
+/** Set once the app is really quitting, so a close is not turned into a hide. */
+let quitting = false
 
 const tokenFile = () => path.join(app.getPath('userData'), 'opentime-google-tokens.json')
 
@@ -182,8 +184,38 @@ function createWindow(): void {
   if (DEV_SERVER_URL) void mainWindow.loadURL(DEV_SERVER_URL)
   else void mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))
 
-  mainWindow.on('closed', () => {
-    mainWindow = null
+  // Closing the window normally destroys it, which is what keeps the tray
+  // footprint small. But the music lives in the window: closing it mid-song
+  // used to cut the sound off. While something is playing the window is only
+  // hidden, and it is destroyed once the sound has stopped.
+  const win = mainWindow
+  win.on('close', (event) => {
+    if (quitting || !tray || !win.webContents.isCurrentlyAudible()) return
+    event.preventDefault()
+    win.hide()
+    const timer = setInterval(() => {
+      if (win.isDestroyed()) return clearInterval(timer)
+      if (win.isVisible()) return clearInterval(timer)
+      if (!win.webContents.isCurrentlyAudible()) {
+        clearInterval(timer)
+        win.destroy()
+      }
+    }, 20_000)
+  })
+
+  // On a Mac, OpenTime is a menu-bar app: it sits in the Dock only while its
+  // window is open.
+  if (process.platform === 'darwin') void app.dock?.show()
+  win.on('hide', () => {
+    if (process.platform === 'darwin' && tray) app.dock?.hide()
+  })
+  win.on('show', () => {
+    if (process.platform === 'darwin') void app.dock?.show()
+  })
+
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null
+    if (process.platform === 'darwin' && tray && !quitting) app.dock?.hide()
   })
 }
 
@@ -1167,6 +1199,7 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.on('before-quit', (event) => {
+    quitting = true
     // Already flushed - by an earlier pass through here, or by the updater
     // before it launched the installer. Let the quit proceed.
     if (!storage || quitPrepared) return

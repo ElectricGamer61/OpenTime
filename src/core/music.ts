@@ -21,7 +21,7 @@ import type { AmbientBedId } from './types'
 export type MusicTrackId = 'lofi' | 'whale' | 'alpha' | 'classical'
 
 export const MUSIC_TRACKS: Array<{ id: MusicTrackId; label: string; detail: string }> = [
-  { id: 'lofi', label: 'Lo-fi', detail: 'Soft chords and tape hiss, generated on this machine.' },
+  { id: 'lofi', label: 'Lo-fi', detail: 'A slow beat with warm chords and vinyl crackle.' },
   {
     id: 'whale',
     label: 'Whale song',
@@ -32,7 +32,7 @@ export const MUSIC_TRACKS: Array<{ id: MusicTrackId; label: string; detail: stri
     label: 'Alpha waves',
     detail: 'A gentle binaural tone around 10Hz. Best with headphones.',
   },
-  { id: 'classical', label: 'Classical', detail: 'A calm original piano motif, generated on this machine.' },
+  { id: 'classical', label: 'Piano', detail: 'Slow broken chords in a soft room.' },
 ]
 
 export function isMusicTrack(value: unknown): value is MusicTrackId {

@@ -1,16 +1,12 @@
 /**
  * Audio engine for the ambient music player.
  *
- * Three of the four tracks are **synthesised**, exactly like the Focus
- * ambient beds in `ambient.ts` and for the same reasons: no file to fetch, no
- * license to track, nothing that grows the installer. `lofi` and `classical`
- * are original short loops rendered once through an `OfflineAudioContext` —
- * that renders faster than real time and gives back a plain `AudioBuffer`
- * that loops exactly like the noise beds, rather than requiring a live
- * scheduler to keep re-triggering notes (which would have to survive the
- * window being backgrounded). `alpha` is two detuned oscillators, built live
- * like the ambient beds, because a beat frequency has to be live oscillators
- * by construction.
+ * Three of the four tracks are **synthesised**, like the ambient sounds in
+ * `ambient.ts` and for the same reasons: no file to fetch, no license to
+ * track, nothing that grows the installer. `lofi` and `classical` are
+ * original pieces rendered once, offline, into a looping buffer (see
+ * `loops.ts`). `alpha` is two detuned oscillators, built live, because a
+ * beat frequency has to be live oscillators by construction.
  *
  * `whale` is the one real recording OpenTime ships: a public-domain NOAA
  * humpback whale field recording, bundled as a local asset and decoded once.
@@ -25,7 +21,8 @@
 
 import type { MusicTrackId } from '../../core/music'
 import whaleUrl from '../assets/audio/whale.wav'
-import { crackleSource, noiseSource } from './noise'
+import { renderLofiLoop, renderPianoLoop } from './loops'
+import { noiseSource } from './noise'
 
 /** Fades, in seconds. Anything shorter than this clicks. */
 const FADE = 0.6
@@ -48,100 +45,6 @@ const SILENT_ENGINE: MusicEngine = {
 }
 
 type BufferTrack = 'lofi' | 'whale' | 'classical'
-
-/** A short original chord loop — not a transcription of anything, just four soft triads. */
-async function renderLofiLoop(sampleRate: number): Promise<AudioBuffer> {
-  const seconds = 8
-  const offline = new OfflineAudioContext(2, Math.ceil(sampleRate * seconds), sampleRate)
-  const master = offline.createGain()
-  master.gain.value = 1
-  master.connect(offline.destination)
-
-  const chords: number[][] = [
-    [220.0, 261.63, 329.63], // Am
-    [174.61, 220.0, 261.63], // F
-    [130.81, 164.81, 196.0], // C
-    [196.0, 246.94, 293.66], // G
-  ]
-  const chordSeconds = seconds / chords.length
-  for (const [i, freqs] of chords.entries()) {
-    const start = i * chordSeconds
-    for (const freq of freqs) {
-      const osc = offline.createOscillator()
-      osc.type = 'triangle'
-      osc.frequency.value = freq
-      const env = offline.createGain()
-      env.gain.setValueAtTime(0, start)
-      env.gain.linearRampToValueAtTime(0.08, start + 0.6)
-      env.gain.linearRampToValueAtTime(0.05, start + chordSeconds - 0.4)
-      env.gain.linearRampToValueAtTime(0, start + chordSeconds)
-      osc.connect(env).connect(master)
-      osc.start(start)
-      osc.stop(start + chordSeconds)
-    }
-  }
-
-  // Tape hiss under the chords, quiet enough to read as texture, not noise.
-  const crackle = crackleSource(offline, seconds)
-  const crackleGain = offline.createGain()
-  crackleGain.gain.value = 0.12
-  crackle.connect(crackleGain).connect(master)
-  crackle.start()
-
-  const hiss = noiseSource(offline, 'white')
-  const hissLow = offline.createBiquadFilter()
-  hissLow.type = 'lowpass'
-  hissLow.frequency.value = 4000
-  const hissGain = offline.createGain()
-  hissGain.gain.value = 0.02
-  hiss.connect(hissLow).connect(hissGain).connect(master)
-  hiss.start()
-
-  return offline.startRendering()
-}
-
-/**
- * A calm original arpeggio — the "clearly licensed equivalent" to a Mozart
- * bed: original notes, not a rendition of any existing composition, so there
- * is nothing to license and nothing to misrepresent as a real recording.
- */
-async function renderClassicalLoop(sampleRate: number): Promise<AudioBuffer> {
-  const seconds = 6.4
-  const offline = new OfflineAudioContext(2, Math.ceil(sampleRate * seconds), sampleRate)
-  const master = offline.createGain()
-  master.connect(offline.destination)
-
-  const notes = [261.63, 329.63, 392.0, 523.25, 392.0, 329.63, 293.66, 261.63] // C E G C' G E D C
-  const noteSeconds = seconds / notes.length
-  for (const [i, freq] of notes.entries()) {
-    const start = i * noteSeconds
-    const osc = offline.createOscillator()
-    osc.type = 'sine'
-    osc.frequency.value = freq
-    const env = offline.createGain()
-    env.gain.setValueAtTime(0, start)
-    env.gain.linearRampToValueAtTime(0.16, start + 0.02)
-    env.gain.exponentialRampToValueAtTime(0.0006, start + noteSeconds * 1.3)
-    osc.connect(env).connect(master)
-    osc.start(start)
-    osc.stop(start + noteSeconds * 1.4)
-
-    // A soft octave-up partial, so a single sine reads closer to a struck
-    // string than to a test tone.
-    const partial = offline.createOscillator()
-    partial.type = 'sine'
-    partial.frequency.value = freq * 2
-    const partialEnv = offline.createGain()
-    partialEnv.gain.setValueAtTime(0, start)
-    partialEnv.gain.linearRampToValueAtTime(0.035, start + 0.02)
-    partialEnv.gain.exponentialRampToValueAtTime(0.0003, start + noteSeconds)
-    partial.connect(partialEnv).connect(master)
-    partial.start(start)
-    partial.stop(start + noteSeconds)
-  }
-
-  return offline.startRendering()
-}
 
 async function loadWhale(audio: AudioContext): Promise<AudioBuffer> {
   const response = await fetch(whaleUrl)
@@ -184,8 +87,8 @@ export function createMusicEngine(): MusicEngine {
       track === 'whale'
         ? loadWhale(audio)
         : track === 'lofi'
-          ? renderLofiLoop(audio.sampleRate)
-          : renderClassicalLoop(audio.sampleRate)
+          ? renderLofiLoop()
+          : renderPianoLoop()
     bufferCache.set(track, promise)
     return promise
   }

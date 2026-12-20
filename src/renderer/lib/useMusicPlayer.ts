@@ -14,7 +14,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { DEFAULT_MUSIC_TRACK, clampVolume, isMusicTrack, type PlayerSound } from '../../core/music'
+import {
+  AMBIENT_SOUNDS,
+  DEFAULT_MUSIC_TRACK,
+  clampVolume,
+  isMusicTrack,
+  type PlayerSound,
+} from '../../core/music'
 import { createAmbientEngine, type AmbientEngine } from './ambient'
 import { createMusicEngine, type MusicEngine } from './music'
 
@@ -28,10 +34,37 @@ export interface MusicPlayerState {
   setVolume(volume: number): void
 }
 
+/**
+ * The last sound and volume, kept between launches so the player opens on
+ * what you had. Storage can be unavailable; then it simply starts fresh.
+ */
+const STORE_KEY = 'opentime.music'
+function remembered(): { track: PlayerSound; volume: number } {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}')
+    const known = isMusicTrack(saved.track) || AMBIENT_SOUNDS.some((s) => s.id === saved.track)
+    return {
+      track: known ? saved.track : DEFAULT_MUSIC_TRACK,
+      volume: typeof saved.volume === 'number' ? clampVolume(saved.volume) : 0.5,
+    }
+  } catch {
+    return { track: DEFAULT_MUSIC_TRACK, volume: 0.5 }
+  }
+}
+
 export function useMusicPlayer(): MusicPlayerState {
-  const [track, setTrackState] = useState<PlayerSound>(DEFAULT_MUSIC_TRACK)
+  const [initial] = useState(remembered)
+  const [track, setTrackState] = useState<PlayerSound>(initial.track)
   const [playing, setPlaying] = useState(false)
-  const [volume, setVolumeState] = useState(0.5)
+  const [volume, setVolumeState] = useState(initial.volume)
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({ track, volume }))
+    } catch {
+      // Nowhere to remember it; the player still works.
+    }
+  }, [track, volume])
   const music = useRef<MusicEngine | null>(null)
   const ambient = useRef<AmbientEngine | null>(null)
 
