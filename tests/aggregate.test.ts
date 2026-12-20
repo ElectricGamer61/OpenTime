@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  buildTimeline,
   focusScore,
   longestFocusRun,
-  positionEvent,
   summarizeDay,
   summarizeWeek,
-  timelineWindow,
 } from '../src/core/aggregate'
 import type { CalendarEvent, Productivity, Session } from '../src/core/types'
 
@@ -231,49 +228,5 @@ describe('summarizeWeek', () => {
     expect(week.totalSeconds).toBe(0)
     expect(week.averageFocusScore).toBe(0)
     expect(week.bestDay).toBeNull()
-  })
-})
-
-describe('buildTimeline', () => {
-  it('positions blocks as fractions of the window and sorts by start', () => {
-    const windowStart = at(9)
-    const windowEnd = at(11)
-    const blocks = buildTimeline(
-      [span('Eng', 'productive', at(10), at(10, 30))],
-      [{ startTime: at(9), endTime: at(9, 30), durationSeconds: 1800 }],
-      windowStart,
-      windowEnd
-    )
-    expect(blocks.map((b) => b.kind)).toEqual(['idle', 'session'])
-    expect(blocks[0].offset).toBe(0)
-    expect(blocks[0].size).toBeCloseTo(0.25, 5)
-    expect(blocks[1].offset).toBeCloseTo(0.5, 5)
-  })
-})
-
-describe('timelineWindow', () => {
-  it('falls back to a readable working window when nothing was tracked', () => {
-    const win = timelineWindow('2026-03-14', 4, [])
-    expect(win.end).toBeGreaterThan(win.start)
-    expect((win.end - win.start) / 3600_000).toBe(14)
-  })
-
-  it('pads around the tracked range', () => {
-    const sessions = [span('Eng', 'productive', at(9), at(17))]
-    const win = timelineWindow('2026-03-14', 4, sessions)
-    expect(win.start).toBe(at(8, 30))
-    expect(win.end).toBe(at(17, 30))
-  })
-})
-
-describe('positionEvent', () => {
-  it('clamps an event that overhangs the window', () => {
-    const { offset, size } = positionEvent(
-      { id: 'e', title: 'Long', start: at(8), end: at(12), source: 'manual' },
-      at(9),
-      at(11)
-    )
-    expect(offset).toBe(0)
-    expect(size).toBe(1)
   })
 })

@@ -6,7 +6,6 @@ import { BrandMark } from './components/Brand'
 import { Empty } from './components/Empty'
 import { FocusMode } from './components/Focus'
 import {
-  IconActivity,
   IconCalendar,
   IconChevronDown,
   IconClock,
@@ -20,7 +19,6 @@ import {
   IconRefresh,
   IconSettings,
   IconTarget,
-  IconWeek,
 } from './components/Icons'
 import { MusicPlayerControl } from './components/MusicPlayer'
 import { Onboarding } from './components/Onboarding'
@@ -31,21 +29,17 @@ import { useMusicPlayer } from './lib/useMusicPlayer'
 import { usePomodoro } from './lib/usePomodoro'
 import type { OpenTimeState } from './state/useOpenTime'
 import { useNow, useOpenTime } from './state/useOpenTime'
-import { ActivityView } from './views/ActivityView'
 import { CalendarView } from './views/CalendarView'
 import { DashboardView } from './views/DashboardView'
 import { GoalsView } from './views/GoalsView'
 import { ProjectsView } from './views/ProjectsView'
-import { ReportsView } from './views/ReportsView'
 import { SettingsView } from './views/SettingsView'
 
 export type Tab =
   | 'dashboard'
   | 'calendar'
-  | 'activity'
   | 'projects'
   | 'goals'
-  | 'reports'
   | 'settings'
 
 interface NavItem {
@@ -55,22 +49,19 @@ interface NavItem {
 }
 
 /**
- * The sidebar is grouped rather than flat: what happened, what you organise it
- * into, and what you read back out of it. Groups are separated by a hairline
- * rather than a caption — captions on a seven-item rail are noise.
+ * Five places, in two groups: what happened (today, and any day, week, month
+ * or year on the calendar), then what you organise it into and aim for.
+ * Activity and Reports used to sit here too; both showed what the Calendar
+ * and its summary already do.
  */
 const NAV_GROUPS: NavItem[][] = [
   [
     { id: 'dashboard', label: 'Today', Icon: IconDashboard },
     { id: 'calendar', label: 'Calendar', Icon: IconCalendar },
-    { id: 'activity', label: 'Activity', Icon: IconActivity },
   ],
   [
     { id: 'projects', label: 'Projects', Icon: IconFolder },
     { id: 'goals', label: 'Goals', Icon: IconTarget },
-  ],
-  [
-    { id: 'reports', label: 'Reports', Icon: IconWeek },
     { id: 'settings', label: 'Settings', Icon: IconSettings },
   ],
 ]
@@ -184,13 +175,9 @@ export function App() {
                     onStartFocus={() => setFocusSetup(true)}
                   />
                 ) : null}
-                {tab === 'activity' ? <ActivityView app={app} /> : null}
                 {tab === 'projects' ? <ProjectsView app={app} /> : null}
                 {tab === 'goals' ? (
                   <GoalsView app={app} onOpenDay={() => setTab('calendar')} />
-                ) : null}
-                {tab === 'reports' ? (
-                  <ReportsView app={app} onOpenDay={() => setTab('calendar')} />
                 ) : null}
                 {tab === 'settings' ? <SettingsView app={app} /> : null}
               </div>

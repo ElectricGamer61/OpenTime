@@ -50,18 +50,6 @@ const SHOTS = [
     name: 'focus-running',
     steps: [click('.focus-start'), typeGoal('Write the report'), click('.focus-sheet-foot .btn.primary')],
   },
-  {
-    name: 'reports-month',
-    steps: [click('.nav-item', 'Reports'), click('.range-bar .seg button', 'Month')],
-  },
-  {
-    name: 'reports-year',
-    steps: [click('.nav-item', 'Reports'), click('.range-bar .seg button', 'Year')],
-  },
-  {
-    name: 'reports-custom',
-    steps: [click('.nav-item', 'Reports'), click('.range-bar .seg button', 'Custom')],
-  },
   { name: 'calendar-week', steps: [click('.range-seg button', 'Week')] },
   { name: 'calendar-month', steps: [click('.range-seg button', 'Month')] },
   { name: 'calendar-year', steps: [click('.range-seg button', 'Year')] },

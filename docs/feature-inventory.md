@@ -222,8 +222,12 @@ already selectable in Settings for it.
 
 | | |
 |---|---|
-| Status | **Shipped** |
-| Where | `src/core/range.ts`, `src/renderer/views/ReportsView.tsx` |
+| Status | **Removed in 0.5** as a page; the ranges live on in the Calendar |
+| Where | `src/core/range.ts`, `src/renderer/views/CalendarView.tsx` |
+
+The Reports and Activity pages were removed: both repeated what the Calendar's
+week, month and year views and its summary show. What follows describes the
+range arithmetic, which the Calendar and the assistant connector still use.
 
 Day, week, month, quarter, year, and any two dates you pick. The range
 arithmetic is pure and separate from the view (`src/core/range.ts`), which is

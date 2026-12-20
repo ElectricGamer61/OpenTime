@@ -25,7 +25,7 @@ import {
   Tray,
 } from 'electron'
 
-import { learnFromRefile } from '../core/categorize'
+import { learnFromRefile, resortSessions } from '../core/categorize'
 import { dayKey, lastNDayKeys, parseYmdLocal, formatYmdLocal } from '../core/day'
 import { generateDemoDay, shouldSeedDemo } from '../core/demo'
 import { exportFilename, parseBackup } from '../core/export'
@@ -100,6 +100,8 @@ let updater: Updater | null = null
  * a session nobody ended is supposed to have run.
  */
 let activeFocus: ActiveFocus | null = null
+/** Set once the app is really quitting, so a close is not turned into a hide. */
+let quitting = false
 
 const tokenFile = () => path.join(app.getPath('userData'), 'opentime-google-tokens.json')
 
@@ -172,7 +174,17 @@ function createWindow(): void {
   })
 
   // Paint only when there is something to show: no white flash on launch.
-  mainWindow.once('ready-to-show', () => mainWindow?.show())
+  mainWindow.once('ready-to-show', () => {
+    // The end-to-end suite drives a real window. It has to paint to be
+    // tested, but it has no business landing on top of someone's work: under
+    // that flag it opens off the edge of the screen and never takes focus.
+    if (process.argv.includes('--test-offscreen')) {
+      mainWindow?.setPosition(-20000, -20000)
+      mainWindow?.showInactive()
+      return
+    }
+    mainWindow?.show()
+  })
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     void shell.openExternal(url)
@@ -182,8 +194,38 @@ function createWindow(): void {
   if (DEV_SERVER_URL) void mainWindow.loadURL(DEV_SERVER_URL)
   else void mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))
 
-  mainWindow.on('closed', () => {
-    mainWindow = null
+  // Closing the window normally destroys it, which is what keeps the tray
+  // footprint small. But the music lives in the window: closing it mid-song
+  // used to cut the sound off. While something is playing the window is only
+  // hidden, and it is destroyed once the sound has stopped.
+  const win = mainWindow
+  win.on('close', (event) => {
+    if (quitting || !tray || !win.webContents.isCurrentlyAudible()) return
+    event.preventDefault()
+    win.hide()
+    const timer = setInterval(() => {
+      if (win.isDestroyed()) return clearInterval(timer)
+      if (win.isVisible()) return clearInterval(timer)
+      if (!win.webContents.isCurrentlyAudible()) {
+        clearInterval(timer)
+        win.destroy()
+      }
+    }, 20_000)
+  })
+
+  // On a Mac, OpenTime is a menu-bar app: it sits in the Dock only while its
+  // window is open.
+  if (process.platform === 'darwin') void app.dock?.show()
+  win.on('hide', () => {
+    if (process.platform === 'darwin' && tray) app.dock?.hide()
+  })
+  win.on('show', () => {
+    if (process.platform === 'darwin') void app.dock?.show()
+  })
+
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null
+    if (process.platform === 'darwin' && tray && !quitting) app.dock?.hide()
   })
 }
 
@@ -727,6 +769,27 @@ async function prepareToQuit(): Promise<void> {
   await storage.flush()
 }
 
+/**
+ * Sort the time already recorded with the projects and rules as they are now.
+ *
+ * Run whenever either changes, so adding a project files last week's windows
+ * too, not just tomorrow's. Only unsorted blocks are touched (see
+ * `resortSessions`), and a day is rewritten only if something in it moved.
+ */
+async function resortHistory(): Promise<number> {
+  const rules = storage.getRules()
+  const projects = storage.getProjects()
+  let days = 0
+  for (const key of storage.listDayKeys()) {
+    const sorted = resortSessions(await storage.getSessions(key), rules, projects)
+    if (!sorted) continue
+    await storage.putSessions(key, sorted)
+    days += 1
+  }
+  if (days) broadcast(CHANNELS.dataEvent)
+  return days
+}
+
 // ── IPC ──────────────────────────────────────────────────────────────────────
 
 function registerIpc(): void {
@@ -804,12 +867,14 @@ function registerIpc(): void {
   ipcMain.handle(CHANNELS.saveProjects, async (_e, projects: Project[]): Promise<Project[]> => {
     await storage.saveProjects(projects)
     tracker.reconfigure(storage.getSettings(), projects, storage.getRules())
+    await resortHistory()
     return storage.getProjects()
   })
 
   ipcMain.handle(CHANNELS.saveRules, async (_e, rules: CategoryRule[]): Promise<CategoryRule[]> => {
     await storage.saveRules(rules)
     tracker.reconfigure(storage.getSettings(), storage.getProjects(), rules)
+    await resortHistory()
     return storage.getRules()
   })
 
@@ -837,6 +902,9 @@ function registerIpc(): void {
         await storage.saveProjects(learned)
         tracker.reconfigure(storage.getSettings(), learned, storage.getRules())
       }
+      // What it just learned, or the rule it just saved, may also claim
+      // other unsorted time.
+      if (learned || req.rememberAs) await resortHistory()
 
       if (updated && req.rememberAs) {
         const match =
@@ -1167,6 +1235,7 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.on('before-quit', (event) => {
+    quitting = true
     // Already flushed - by an earlier pass through here, or by the updater
     // before it launched the installer. Let the quit proceed.
     if (!storage || quitPrepared) return

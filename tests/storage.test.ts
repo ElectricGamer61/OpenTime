@@ -483,3 +483,21 @@ describe('migrateConfig', () => {
     expect(config.projects[0].productivity).toBeUndefined()
   })
 })
+
+describe('settings writes', () => {
+  it('survives several saves started at the same moment, and keeps the last', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'opentime-meta-'))
+    const storage = new FileStorage(dir)
+    await storage.init()
+    const project = (name: string) => ({ id: 'p', name, color: '#fff', keywords: [] })
+    await Promise.all([
+      storage.saveProjects([project('one')]),
+      storage.saveProjects([project('two')]),
+      storage.saveRules([]),
+      storage.saveProjects([project('three')]),
+    ])
+    const reopened = new FileStorage(dir)
+    await reopened.init()
+    expect(reopened.getProjects()[0].name).toBe('three')
+  })
+})

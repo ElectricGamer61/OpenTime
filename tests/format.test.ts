@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { blockFill, clock, duration, percent } from '../src/renderer/lib/format'
+import { clock, duration, percent } from '../src/renderer/lib/format'
 
 describe('duration', () => {
   it('renders hours and minutes', () => {
@@ -44,17 +44,5 @@ describe('percent', () => {
     expect(percent(0)).toBe('0%')
     expect(percent(0.154)).toBe('15%')
     expect(percent(1)).toBe('100%')
-  })
-})
-
-describe('blockFill', () => {
-  it('expands 3- and 6-digit hex to a translucent rgba', () => {
-    expect(blockFill('#5b8cff')).toBe('rgba(91, 140, 255, 0.16)')
-    expect(blockFill('#48f', 0.2)).toBe('rgba(68, 136, 255, 0.2)')
-  })
-
-  it('falls back to a neutral wash on anything that is not a hex colour', () => {
-    expect(blockFill('tomato')).toBe('rgba(148, 163, 184, 0.16)')
-    expect(blockFill('')).toBe('rgba(148, 163, 184, 0.16)')
   })
 })

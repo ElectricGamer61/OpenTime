@@ -53,42 +53,11 @@ export function IconCalendar(props: IconProps) {
   )
 }
 
-/** Today — kept for the week view's "jump to day" affordance. */
-export function IconToday(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="4" y="4.5" width="16" height="15" rx="3" />
-      <path d="M8 2.75v3.5M16 2.75v3.5M4 9.5h16" />
-      <path d="M8.5 13.5h7" />
-    </Svg>
-  )
-}
-
-/** Activity — the trace of a day's switching. */
-export function IconActivity(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M3 12.5h3.5L9 6.5l3.5 11 2.5-5h6" />
-    </Svg>
-  )
-}
-
 /** Projects — a folder. */
 export function IconFolder(props: IconProps) {
   return (
     <Svg {...props}>
       <path d="M3.75 6.75A2 2 0 0 1 5.75 4.75h3l2 2.5h6.5a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5.75a2 2 0 0 1-2-2Z" />
-    </Svg>
-  )
-}
-
-/** Projects & rules — stacked layers. */
-export function IconProjects(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M12 3.5 20 8l-8 4.5L4 8l8-4.5Z" />
-      <path d="m4 12.5 8 4.5 8-4.5" />
-      <path d="m4 16.75 8 4.5 8-4.5" />
     </Svg>
   )
 }
@@ -100,16 +69,6 @@ export function IconTarget(props: IconProps) {
       <circle cx="12" cy="12" r="8.25" />
       <circle cx="12" cy="12" r="4" />
       <circle cx="12" cy="12" r="0.6" fill="currentColor" />
-    </Svg>
-  )
-}
-
-/** Reports — a bar series. */
-export function IconWeek(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M4.5 19.5h15" />
-      <path d="M7.5 16.5v-4M12 16.5v-8M16.5 16.5v-6" />
     </Svg>
   )
 }
@@ -208,15 +167,6 @@ export function IconPlay({ size = 22, className }: IconProps) {
 
 // ── Grid header and entry actions ────────────────────────────────────────────
 
-/** Entries — a list. */
-export function IconList(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M4.5 7h15M4.5 12h15M4.5 17h9" />
-    </Svg>
-  )
-}
-
 /** Apps — a small grid, for the popover's breakdown heading. */
 export function IconApps(props: IconProps) {
   return (
@@ -250,26 +200,6 @@ export function IconClose(props: IconProps) {
   return (
     <Svg {...props}>
       <path d="m6.5 6.5 11 11M17.5 6.5l-11 11" />
-    </Svg>
-  )
-}
-
-/** Split — where one block was really two. */
-export function IconSplit(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M12 3.5v17" strokeDasharray="2.4 2.6" />
-      <path d="M4.5 8.5h4M15.5 15.5h4" />
-    </Svg>
-  )
-}
-
-/** Data folder. */
-export function IconFolderOpen(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M3.75 18.5V6.75a2 2 0 0 1 2-2h3l2 2.5h5.5a2 2 0 0 1 2 2v1.5" />
-      <path d="M3.75 18.5 6.4 11.6a1.5 1.5 0 0 1 1.4-.95h12.1a1 1 0 0 1 .94 1.35l-2.24 5.85a2 2 0 0 1-1.87 1.29H5.75a2 2 0 0 1-2-2Z" />
     </Svg>
   )
 }
@@ -325,16 +255,6 @@ export function IconSound(props: IconProps) {
   )
 }
 
-/** Sound off — the same speaker, struck through. */
-export function IconSoundOff(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M4.5 9.25h3l4-3.25v12l-4-3.25h-3z" />
-      <path d="M15.5 10l4 4M19.5 10l-4 4" />
-    </Svg>
-  )
-}
-
 /** Stop — a filled square, for ending a running session. */
 export function IconStop(props: IconProps) {
   return (
@@ -349,22 +269,6 @@ export function IconPlus(props: IconProps) {
   return (
     <Svg {...props}>
       <path d="M12 5.5v13M5.5 12h13" />
-    </Svg>
-  )
-}
-
-/**
- * Range — a measured span between two end caps, for the month and custom
- * report ranges.
- *
- * The caps have to stay short against a long bar. Drawn full height with a
- * shorter bar between them, this is the letter H, and beside two date inputs
- * that is exactly how it read.
- */
-export function IconRange(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M4.5 8.5v7M19.5 8.5v7M4.5 12h15" />
     </Svg>
   )
 }

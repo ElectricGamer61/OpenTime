@@ -22,7 +22,7 @@
  * Pure and dependency-free; `tests/categorize.test.ts` pins it.
  */
 
-import type { CategoryRule, MatchSource, Productivity, Project, WindowSample } from './types'
+import type { CategoryRule, MatchSource, Productivity, Project, Session, WindowSample } from './types'
 
 export const UNCATEGORIZED = 'Uncategorized'
 
@@ -489,4 +489,75 @@ export function isPrivateSample(
   if (!ignoredTitleKeywords.length) return false
   const hay = `${sample.title || ''} ${sample.url || ''} ${sample.address || ''}`.toLowerCase()
   return ignoredTitleKeywords.some((kw) => kw && hay.includes(kw.toLowerCase()))
+}
+
+// ── Sorting what nothing claimed ────────────────────────────────────────────
+
+/** One app or site with unsorted time, for the "Needs sorting" list. */
+export interface UnsortedGroup {
+  /** A site is filed by a "Matching text" rule on its name; an app by a "Whole app" rule. */
+  kind: 'site' | 'app'
+  /** What the rule will match: the site, or the app's name lower-cased. */
+  match: string
+  label: string
+  seconds: number
+  /** A couple of window titles, so the group is recognisable. */
+  titles: string[]
+}
+
+/**
+ * The apps and sites holding the most unsorted time, biggest first. A browser
+ * window is grouped by its site (the browser itself says nothing about the
+ * work); everything else by its app. Blocks the user filed by hand are theirs
+ * and are left out.
+ */
+export function unsortedGroups(sessions: Session[], limit = 8): UnsortedGroup[] {
+  const groups = new Map<string, UnsortedGroup>()
+  for (const s of sessions) {
+    if (s.category !== UNCATEGORIZED || s.edited || !s.app) continue
+    const kind = s.url ? 'site' : 'app'
+    const match = (s.url || s.app).toLowerCase()
+    const key = `${kind}:${match}`
+    let group = groups.get(key)
+    if (!group) {
+      group = { kind, match, label: s.url || s.app, seconds: 0, titles: [] }
+      groups.set(key, group)
+    }
+    group.seconds += s.durationSeconds
+    const title = pageTitle(s).trim()
+    if (title && group.titles.length < 2 && !group.titles.includes(title)) group.titles.push(title)
+  }
+  return [...groups.values()].sort((a, b) => b.seconds - a.seconds).slice(0, limit)
+}
+
+/** The rule that files an unsorted group under a project from now on. */
+export function ruleForGroup(group: Pick<UnsortedGroup, 'kind' | 'match'>, category: string, id: string): CategoryRule {
+  return { id, kind: group.kind === 'site' ? 'keyword' : 'app', match: group.match, category }
+}
+
+/**
+ * File a day's unsorted blocks with the rules and projects as they are now.
+ *
+ * Adding a project or a rule should sort the time already recorded, not just
+ * the time to come. Only blocks nothing claimed are touched, and never one
+ * the user filed by hand, so this can only ever fill gaps. Returns null when
+ * nothing changes, so the caller can skip the write.
+ */
+export function resortSessions(sessions: Session[], rules: CategoryRule[], projects: Project[]): Session[] | null {
+  let changed = false
+  const next = sessions.map((s) => {
+    if (s.category !== UNCATEGORIZED || s.edited || s.source === 'manual') return s
+    const resolution = resolveCategory(s, rules, projects)
+    if (resolution.source === 'default') return s
+    changed = true
+    const filed: Session = {
+      ...s,
+      category: resolution.category,
+      productivity: classifyProductivity(s, resolution),
+      match: resolution.source,
+    }
+    if (resolution.projectId) filed.projectId = resolution.projectId
+    return filed
+  })
+  return changed ? next : null
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { summarizeDay, summarizeWeek } from '../../core/aggregate'
-import { normalizeKeyword } from '../../core/categorize'
+import { normalizeKeyword, ruleForGroup, unsortedGroups, type UnsortedGroup } from '../../core/categorize'
 import type { CategoryRule, Productivity, Project } from '../../core/types'
 import { Breakdown } from '../components/Charts'
 import { Empty } from '../components/Empty'
@@ -75,6 +75,19 @@ export function ProjectsView({ app }: { app: OpenTimeState }) {
   const removeRule = (rule: CategoryRule) =>
     void app.saveRules(app.rules.filter((r) => r.id !== rule.id))
 
+  // The apps and sites with the most time nothing has claimed, this week.
+  const unsorted = useMemo(() => unsortedGroups(app.week.flatMap((d) => d.sessions)), [app.week])
+
+  /**
+   * File a whole app or site under a project. Saving the rule is all it
+   * takes: the app then sorts the time already recorded with it too.
+   */
+  const fileGroup = (group: UnsortedGroup, category: string) => {
+    const kind = group.kind === 'site' ? 'keyword' : 'app'
+    const rest = app.rules.filter((r) => !(r.kind === kind && r.match === group.match))
+    void app.saveRules([...rest, ruleForGroup(group, category, `r_${Date.now().toString(36)}`)])
+  }
+
   return (
     <>
       <div className="page-head">
@@ -89,6 +102,42 @@ export function ProjectsView({ app }: { app: OpenTimeState }) {
 
       <div className="grid cols-2">
         <div className="grid" style={{ gap: 14, alignContent: 'start' }}>
+          {unsorted.length && app.projects.length ? (
+            <div className="card">
+              <h2 className="card-title">
+                Needs sorting
+                <span className="hint">Last 7 days</span>
+              </h2>
+              <p className="card-lede">
+                Time that is not in a project yet. Pick one, and everything from that app or site
+                goes there, past and future.
+              </p>
+              {unsorted.map((group) => (
+                <div className="unsorted-row" key={`${group.kind}:${group.match}`}>
+                  <div className="unsorted-what">
+                    <b>{group.label}</b>
+                    <span title={group.titles.join(' · ')}>{group.titles.join(' · ') || 'No window title'}</span>
+                  </div>
+                  <span className="pill mono">{duration(group.seconds)}</span>
+                  <select
+                    aria-label={`File ${group.label} under`}
+                    value=""
+                    onChange={(e) => e.target.value && fileGroup(group, e.target.value)}
+                  >
+                    <option value="">File under…</option>
+                    {app.projects
+                      .filter((p) => !p.archived)
+                      .map((p) => (
+                        <option key={p.id} value={p.name}>
+                          {p.name}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
           <div className="card">
             <h2 className="card-title">
               Your projects

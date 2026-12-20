@@ -21,7 +21,27 @@
 // does not skip.
 const canEditExecutable = process.platform === 'win32'
 
+/**
+ * Ad-hoc sign the Mac app before it goes into the .dmg.
+ *
+ * An Apple Silicon Mac refuses to start an app with no valid signature at
+ * all. electron-builder's own ad-hoc mode (`identity: '-'`) left a signature
+ * that `codesign --verify` rejects ("code has no resources but signature
+ * indicates they must be present"), so the app is signed here with codesign
+ * directly, after packing and before the disk image is made. Gatekeeper still
+ * asks once on first open; this is what lets it run after that.
+ */
+async function adHocSignMac(context) {
+  if (context.electronPlatformName !== 'darwin') return
+  const { execFileSync } = require('node:child_process')
+  const path = require('node:path')
+  const app = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`)
+  execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], { stdio: 'inherit' })
+  execFileSync('codesign', ['--verify', '--deep', '--strict', app], { stdio: 'inherit' })
+}
+
 module.exports = {
+  afterPack: adHocSignMac,
   appId: 'app.opentime.desktop',
   productName: 'OpenTime',
   files: ['dist/**/*', 'package.json'],
@@ -79,8 +99,19 @@ module.exports = {
     releaseType: 'release',
   },
   mac: {
-    target: ['dmg'],
+    // One .dmg per chip: Apple Silicon (arm64) and Intel (x64).
+    target: [{ target: 'dmg', arch: ['arm64', 'x64'] }],
+    artifactName: 'OpenTime-${version}-mac-${arch}.${ext}',
     category: 'public.app-category.productivity',
     icon: 'build/icon.icns',
+    // No Apple developer certificate, so electron-builder signs nothing; the
+    // afterPack hook below ad-hoc signs the app instead.
+    identity: null,
+    // What macOS shows when it asks for the permission that lets OpenTime
+    // read the address of the page in front (it asks once per browser).
+    extendInfo: {
+      NSAppleEventsUsageDescription:
+        'OpenTime reads the address of the page you are on, so it knows which site your time went to. Only the site name is kept.',
+    },
   },
 }

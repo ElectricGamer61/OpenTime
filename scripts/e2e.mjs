@@ -180,7 +180,7 @@ async function main() {
   // grandchild — which then survives the run, holds the CDP port, and makes the
   // NEXT run silently attach to a stale instance. Own the process group.
   const child = spawn(path.join(ROOT, 'node_modules/electron/dist/electron'),
-    ['.', `--user-data-dir=${USER_DATA}`, '--disable-gpu', `--inspect=${INSPECT_PORT}`,
+    ['.', `--user-data-dir=${USER_DATA}`, '--disable-gpu', '--test-offscreen', `--inspect=${INSPECT_PORT}`,
      `--remote-debugging-port=${PORT}`, '--remote-allow-origins=*'], {
     cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], detached: true,
   })
@@ -776,60 +776,6 @@ async function main() {
         ? pass('run a Pomodoro cycle end to end', 'work → pause (sealed) → resume (reopened) → skip to break → stop')
         : fail('run a Pomodoro cycle end to end', JSON.stringify(pomodoro))
 
-    // ── 8. Activity: the raw record ────────────────────────────────────────
-    await clickTab(s, 'Activity')
-    await shoot(s, '03-activity.png')
-    const activity = await s.eval(`
-      const key = ${JSON.stringify(boot.today.dayKey)}
-      const d = await window.opentime.getDay(key)
-      const rows = document.querySelectorAll('.session-row').length
-      const seg = [...document.querySelectorAll('.seg button')].find(b => /this week/i.test(b.textContent))
-      const before = [...document.querySelectorAll('.bar-row')].length
-      seg.click(); await new Promise(r => setTimeout(r, 700))
-      return { rows, stored: d.sessions.length, weekOn: seg.classList.contains('on'),
-               bars: [...document.querySelectorAll('.bar-row')].length, before }
-    `)
-    activity.rows === activity.stored && activity.rows > 0
-      ? pass('Activity lists every stored session unfolded', `${activity.rows} rows`)
-      : fail('Activity lists every stored session unfolded', JSON.stringify(activity))
-    activity.weekOn && activity.bars > 0
-      ? pass('Activity switches between the day and the week', `${activity.bars} breakdown rows`)
-      : fail('Activity switches between the day and the week', JSON.stringify(activity))
-
-    // ── 9. Reports: ranges are real, not decorative ────────────────────────
-    await clickTab(s, 'Reports')
-    await shoot(s, '04-reports.png')
-    const reports = await s.eval(`
-      const pick = (label) => [...document.querySelectorAll('.range-bar .seg button')].find(b => b.textContent.trim() === label)
-      const seen = {}
-      for (const label of ['Week', 'Month', 'Quarter', 'Year']) {
-        const b = pick(label)
-        if (!b) return { err: 'no ' + label + ' range' }
-        b.click(); await new Promise(r => setTimeout(r, 1400))
-        seen[label] = {
-          count: document.querySelector('.range-count')?.textContent.trim(),
-          current: document.querySelector('.range-current')?.textContent.trim(),
-          stats: document.querySelectorAll('.stat').length,
-          heat: !!document.querySelector('.heat-grid'),
-          month: !!document.querySelector('.month-cal'),
-        }
-      }
-      pick('Month').click(); await new Promise(r => setTimeout(r, 1200))
-      const was = document.querySelector('.range-current')?.textContent.trim()
-      document.querySelector('.range-step button[title="Previous period"]').click()
-      await new Promise(r => setTimeout(r, 1400))
-      const stepped = document.querySelector('.range-current')?.textContent.trim()
-      pick('Custom').click(); await new Promise(r => setTimeout(r, 900))
-      const custom = { from: !!document.querySelector('input[aria-label="Range start"]'),
-                       to: !!document.querySelector('input[aria-label="Range end"]') }
-      return { seen, was, stepped, custom }
-    `)
-    reports.err ? fail('Reports ranges all resolve', reports.err)
-      : reports.seen.Week.stats === 4 && reports.seen.Month.month && reports.seen.Year.heat &&
-        reports.stepped && reports.stepped !== reports.was && reports.custom.from && reports.custom.to
-        ? pass('Reports ranges all resolve and step', `week=${reports.seen.Week.count}, year=${reports.seen.Year.count}, ${reports.was} → ${reports.stepped}`)
-        : fail('Reports ranges all resolve and step', JSON.stringify(reports))
-
     // ── 10. Goals ──────────────────────────────────────────────────────────
     await clickTab(s, 'Goals')
     await shoot(s, '05-goals.png')
@@ -885,33 +831,6 @@ async function main() {
       : goalsDay.tab === 'Calendar' && goalsDay.grid
         ? pass('a day on the Goals week chart opens the calendar', `${goalsDay.label} → Calendar`)
         : fail('a day on the Goals week chart opens the calendar', JSON.stringify(goalsDay))
-
-    // The scope control moves the breakdowns onto the week; the subtitle has to
-    // move with them, or the header contradicts the numbers under it.
-    await clickTab(s, 'Activity')
-    const scope = await s.eval(`
-      const sub = () => document.querySelector('.page-sub')?.textContent.trim()
-      const seg = [...document.querySelectorAll('.page-head .seg button')]
-      const week = seg.find(b => /this week/i.test(b.textContent))
-      const day = seg.find(b => /this day/i.test(b.textContent))
-      if (!week || !day) return { err: 'no day/week scope control on Activity' }
-      const onDay = sub()
-      week.click(); await new Promise(r => setTimeout(r, 700))
-      const onWeek = sub()
-      // The table below stays on one day whatever the toggle says, so it has
-      // to name that day rather than let the reader assume it followed.
-      const table = [...document.querySelectorAll('.card')].find(
-        c => /everything recorded/i.test(c.querySelector('.card-title')?.textContent || '')
-      )
-      const tableHint = table?.querySelector('.hint')?.textContent.trim()
-      day.click(); await new Promise(r => setTimeout(r, 500))
-      return { onDay, onWeek, back: sub(), tableHint }
-    `)
-    scope.err ? fail('the Activity scope control retitles the page', scope.err)
-      : scope.onWeek && scope.onWeek !== scope.onDay && scope.back === scope.onDay &&
-        scope.tableHint && scope.onDay.startsWith(scope.tableHint.split(' · ')[0])
-        ? pass('the Activity scope control retitles the page', `${scope.onDay} ⇄ ${scope.onWeek}`)
-        : fail('the Activity scope control retitles the page', JSON.stringify(scope))
 
     // ── 11. Projects & rules ───────────────────────────────────────────────
     await clickTab(s, 'Projects')
@@ -988,6 +907,33 @@ async function main() {
       : forget.after === 0 && forget.gone
         ? pass('a project shows what it learned, and can forget it', forget.line.replace('Forget', '').trim())
         : fail('a project shows what it learned, and can forget it', JSON.stringify(forget))
+
+    // Needs sorting: filing an app or site under a project sorts the time
+    // already recorded, across every stored day, not just what comes next.
+    const sorting = await s.eval(`${REACT_SET}
+      const unsortedIn = async (match) => {
+        const boot = await window.opentime.getBootstrap()
+        const days = await window.opentime.getRange(boot.historyKeys)
+        return days.flatMap(d => d.sessions).filter(x => x.category === 'Uncategorized' && (x.url || x.app).toLowerCase() === match)
+      }
+      const row = document.querySelector('.unsorted-row')
+      if (!row) return { err: 'no Needs sorting list' }
+      const label = row.querySelector('b').textContent.trim()
+      const match = label.toLowerCase()
+      const before = (await unsortedIn(match)).length
+      setVal(row.querySelector('select'), 'QA Project')
+      await new Promise(r => setTimeout(r, 1500))
+      const boot = await window.opentime.getBootstrap()
+      const days = await window.opentime.getRange(boot.historyKeys)
+      const filed = days.flatMap(d => d.sessions).filter(x => x.category === 'QA Project' && (x.url || x.app).toLowerCase() === match).length
+      const stillListed = [...document.querySelectorAll('.unsorted-row b')].some(b => b.textContent.trim() === label)
+      return { label, before, after: (await unsortedIn(match)).length, filed, stillListed,
+               rule: boot.rules.some(r => r.match === match && r.category === 'QA Project') }
+    `)
+    sorting.err ? fail('filing an app under a project sorts its past time too', sorting.err)
+      : sorting.before > 0 && sorting.after === 0 && sorting.filed >= sorting.before && sorting.rule && !sorting.stillListed
+        ? pass('filing an app under a project sorts its past time too', `${sorting.label}: ${sorting.before} blocks → QA Project`)
+        : fail('filing an app under a project sorts its past time too', JSON.stringify(sorting))
 
     const rules = await s.eval(`
       const before = (await window.opentime.getBootstrap()).rules.length
@@ -1288,7 +1234,7 @@ async function main() {
       : fail('remove demo data clears exactly the seeded days', JSON.stringify(demo))
 
     // ── 17. Every view survives an empty store ─────────────────────────────
-    const views = ['Today', 'Calendar', 'Activity', 'Projects', 'Goals', 'Reports', 'Settings']
+    const views = ['Today', 'Calendar', 'Projects', 'Goals', 'Settings']
     const broken = []
     for (const view of views) {
       await clickTab(s, view)

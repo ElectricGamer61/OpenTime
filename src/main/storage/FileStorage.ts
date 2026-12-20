@@ -302,13 +302,31 @@ export class FileStorage implements Storage {
    * few kB, it changes when a human clicks Save, and losing the last settings
    * change to a crash would be a bug a user would notice immediately.
    */
-  private async writeMeta(): Promise<void> {
-    const payload: MetaFile = {
-      ...this.config,
-      version: STATE_VERSION,
-      demoDays: [...this.demoDayKeys],
-    }
-    await this.atomicWrite(this.metaFile, JSON.stringify(payload, null, 2))
+  /** The write in flight, so the next one waits its turn. */
+  private metaWrite: Promise<void> = Promise.resolve()
+
+  /**
+   * Write meta.json, one write at a time.
+   *
+   * Every write goes through the same temp file and a rename. Two at once
+   * (a keyword added and "Counts as" changed in the same moment) raced: the
+   * first rename took the temp file and the second failed with ENOENT. Each
+   * write now starts after the last has finished, and writes the config as it
+   * is at that point, so the file always ends on the newest state.
+   */
+  private writeMeta(): Promise<void> {
+    const next = this.metaWrite
+      .catch(() => {})
+      .then(() => {
+        const payload: MetaFile = {
+          ...this.config,
+          version: STATE_VERSION,
+          demoDays: [...this.demoDayKeys],
+        }
+        return this.atomicWrite(this.metaFile, JSON.stringify(payload, null, 2))
+      })
+    this.metaWrite = next
+    return next
   }
 
   // ── Day records ────────────────────────────────────────────────────────────

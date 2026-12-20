@@ -118,7 +118,7 @@ export class Blocker {
     if (!changed) {
       // Same distraction, possibly dragged to another monitor: follow it.
       if (next.target && this.shield && !this.shield.isDestroyed() && this.shield.isVisible()) {
-        const area = this.displayFor(this.lastSample).workArea
+        const area = this.shieldArea()
         const at = this.shield.getBounds()
         if (at.x !== area.x || at.y !== area.y || at.width !== area.width || at.height !== area.height) {
           this.shield.setBounds(area)
@@ -140,7 +140,7 @@ export class Blocker {
     }
 
     if (!this.shield || this.shield.isDestroyed()) this.shield = this.createShield()
-    this.shield.setBounds(this.displayFor(this.lastSample).workArea)
+    this.shield.setBounds(this.shieldArea())
     this.shield.webContents.send(SHIELD_CHANNELS.view, this.view)
     this.shield.showInactive()
     this.shield.setAlwaysOnTop(true, 'screen-saver')
@@ -151,6 +151,16 @@ export class Blocker {
    * on it is never the one covered. Falls back to the pointer's display when
    * the platform does not say where the window is.
    */
+  /**
+   * Where the shield goes: over the display the blocked window is on. Under
+   * the end-to-end suite's flag it goes off the edge of the screen instead,
+   * so a test run never covers the screen of whoever is at the computer.
+   */
+  private shieldArea(): Electron.Rectangle {
+    if (process.argv.includes('--test-offscreen')) return { x: -20000, y: -20000, width: 900, height: 600 }
+    return this.displayFor(this.lastSample).workArea
+  }
+
   private displayFor(sample: WindowSample | null): Electron.Display {
     const b = sample?.bounds
     if (!b) return screen.getDisplayNearestPoint(screen.getCursorScreenPoint())

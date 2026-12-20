@@ -11,7 +11,6 @@
  */
 
 import type { DaySummary } from './aggregate'
-import { dayStartTs } from './day'
 import type { Session } from './types'
 
 export type InsightTone = 'good' | 'warn' | 'neutral'
@@ -206,51 +205,3 @@ export function buildInsights(input: InsightInput): Insight[] {
   return out.sort((a, b) => b.weight - a.weight)
 }
 
-/**
- * Insights over a whole range — the reporting view's counterpart. Kept separate
- * because a week's story is about consistency, and a day's is about shape.
- */
-export function buildRangeInsights(days: DaySummary[], dayStartHour: number): Insight[] {
-  const tracked = days.filter((d) => d.totalSeconds > 15 * 60)
-  if (tracked.length < 2) return []
-  const out: Insight[] = []
-
-  const best = tracked.reduce((a, b) => (b.focusScore > a.focusScore ? b : a))
-  const worst = tracked.reduce((a, b) => (b.focusScore < a.focusScore ? b : a))
-  if (best.focusScore - worst.focusScore >= 20) {
-    const weekday = (key: string) =>
-      new Date(dayStartTs(key, dayStartHour)).toLocaleDateString(undefined, { weekday: 'long' })
-    out.push({
-      id: 'range-spread',
-      tone: 'neutral',
-      title: `${weekday(best.dayKey)} beat ${weekday(worst.dayKey)} by ${best.focusScore - worst.focusScore} points`,
-      detail: `Focus scores ranged from ${worst.focusScore} to ${best.focusScore}. Consistency usually moves the weekly total more than any single great day.`,
-      weight: 60,
-    })
-  }
-
-  const totalTracked = tracked.reduce((s, d) => s + d.totalSeconds, 0)
-  const totalMeetings = tracked.reduce((s, d) => s + d.meetingSeconds, 0)
-  if (totalTracked > 0 && totalMeetings / totalTracked >= 0.3) {
-    out.push({
-      id: 'range-meetings',
-      tone: 'warn',
-      title: `${percent(totalMeetings / totalTracked)} of the period was scheduled`,
-      detail: `${hours(totalMeetings)} in meetings across ${tracked.length} tracked days.`,
-      weight: 70,
-    })
-  }
-
-  const noDeepBlock = tracked.filter((d) => d.longestFocusSeconds < 45 * 60).length
-  if (noDeepBlock >= Math.ceil(tracked.length / 2)) {
-    out.push({
-      id: 'range-no-deep',
-      tone: 'warn',
-      title: `${noDeepBlock} of ${tracked.length} days had no 45-minute block`,
-      detail: 'Deep work is the thing most easily lost without anyone noticing, because the hours still add up.',
-      weight: 75,
-    })
-  }
-
-  return out.sort((a, b) => b.weight - a.weight)
-}

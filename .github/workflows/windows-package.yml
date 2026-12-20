@@ -294,3 +294,61 @@ jobs:
             --notes "Automated Windows packaging build from \`${{ github.ref_name }}\` @ ${{ github.sha }}. Contains the NSIS installer and a zipped unpacked build. Test build, not a release." \
             --prerelease \
             release/OpenTime-Setup-*.exe release/OpenTime-win-unpacked.zip
+
+  # The Mac build: one .dmg for Apple Silicon and one for Intel, attached to
+  # the same release the Windows job just made. It is ad-hoc signed, not
+  # notarised, so macOS asks before the first open (the release notes say how).
+  package-mac:
+    needs: package-win
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - run: npm ci
+
+      # npm installs the window-capture binary for this runner's chip only.
+      # The Intel build needs the Intel one too.
+      - name: Add the Intel window-capture binary
+        run: |
+          version=$(node -p "require('@miniben90/x-win/package.json').version")
+          npm install --no-save --force "@miniben90/x-win-darwin-x64@$version" "@miniben90/x-win-darwin-arm64@$version"
+
+      - run: npm test
+
+      - run: npm run package:mac
+
+      # Proves the packaged app for this runner's chip starts, loads the real
+      # window-capture module (not the example-data fallback), and writes its
+      # data folder. A build that only works from source would fail here.
+      - name: Launch the packaged app
+        run: |
+          set -eu
+          app=$(ls -d release/mac-arm64/OpenTime.app 2>/dev/null || ls -d release/mac/OpenTime.app)
+          codesign --verify --deep --strict "$app"
+          data="$RUNNER_TEMP/opentime-verify"
+          "$app/Contents/MacOS/OpenTime" --user-data-dir="$data" --print-capture-health || true
+          cat "$data/capture-health.json"
+          node -e "
+            const h = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))
+            if (h.demo !== false || !/x-win/.test(h.adapter)) { console.error('expected native capture, got', h); process.exit(1) }
+            console.log('native capture is active:', h.adapter)
+          " "$data/capture-health.json"
+          "$app/Contents/MacOS/OpenTime" --user-data-dir="$data" --hidden &
+          pid=$!
+          sleep 12
+          kill -0 "$pid" || { echo "OpenTime exited early"; exit 1; }
+          kill "$pid"
+          test -f "$data/opentime/meta.json"
+          echo "the packaged app ran and wrote its data folder"
+
+      - name: Attach the Mac build to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then tag="${{ github.ref_name }}"; else tag="win-build-${{ github.run_number }}"; fi
+          gh release upload "$tag" --repo "${{ github.repository }}" release/OpenTime-*-mac-*.dmg

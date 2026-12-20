@@ -10,7 +10,6 @@ import {
   IconFocus,
   IconFolder,
   IconTarget,
-  IconWeek,
 } from './Icons'
 import { Toggle } from './Toggle'
 
@@ -176,7 +175,7 @@ const TOUR: Array<{ icon: ReactNode; name: string; body: string }> = [
   {
     icon: <IconCalendar />,
     name: 'Calendar',
-    body: 'Your day hour by hour. Click any block to move it to a project or fix its times.',
+    body: 'Your day hour by hour, or any week, month or year. Click a block to move it to a project.',
   },
   {
     icon: <IconFolder />,
@@ -187,11 +186,6 @@ const TOUR: Array<{ icon: ReactNode; name: string; body: string }> = [
     icon: <IconFocus />,
     name: 'Start focus',
     body: 'Name a task, pick a timer or Pomodoro, and optionally block distractions.',
-  },
-  {
-    icon: <IconWeek />,
-    name: 'Reports',
-    body: 'Any week, month or year, and where the time went.',
   },
   {
     icon: <IconTarget />,
