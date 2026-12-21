@@ -42,7 +42,8 @@ export function Onboarding({ app }: { app: OpenTimeState }) {
           // Suggested defaults for a new install. Each is visible, with a
           // switch, on the "Make it yours" screen before anything is saved.
           launchAtLogin: true,
-          notificationsEnabled: true,
+          // Off unless asked for: OpenTime does not speak up on its own.
+          notificationsEnabled: false,
           checkForUpdates: true,
         }
       : null

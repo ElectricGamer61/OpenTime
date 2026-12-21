@@ -239,4 +239,59 @@ describe('reading the tracker log', () => {
     expect(await follower.poll()).toBe(1)
     expect(e.tracker.status.current?.app).toBe('Code')
   })
+
+  it('catches up on many logs with few writes, and loses nothing doing it', async () => {
+    // Sixty logs, each a minute in two apps: what a long stretch with the
+    // window shut leaves behind.
+    const files = 60
+    for (let f = 0; f < files; f += 1) {
+      const base = f * 60
+      await write(`spool-${String(f + 1).padStart(13, '0')}.jsonl`, [
+        ...(f === 0 ? [{ t: at(0), e: 'start' } as SpoolLine] : []),
+        ...stretch(base, 6, 'Code', `file ${f} - opentime`),
+        ...stretch(base + 30, 6, 'Slack', `channel ${f}`),
+      ])
+    }
+    let writes = 0
+    const counting = {
+      appendSessions: async (s: Session[]) => {
+        writes += 1
+        await storage.appendSessions(s)
+      },
+      appendIdle: storage.appendIdle.bind(storage),
+    }
+    const e = new SpoolEngine(counting, DEFAULT_SETTINGS, DEFAULT_PROJECTS, DEFAULT_RULES)
+    const follower = new SpoolFollower(spoolDir, e)
+    await follower.load()
+    expect(await follower.poll()).toBe(files * 12 + 1)
+
+    // Every change of app closed a session; the last one is still open.
+    const got = await sessions()
+    expect(got).toHaveLength(files * 2 - 1)
+    expect(new Set(got.map((s) => s.id)).size).toBe(got.length)
+    expect(writes).toBeLessThan(10)
+
+    // Only the log still being written is left, and the cursor is in it.
+    const left = (await fs.readdir(spoolDir)).filter((n) => n.startsWith('spool-'))
+    expect(left).toEqual([`spool-${String(files).padStart(13, '0')}.jsonl`])
+    const cursor = JSON.parse(await fs.readFile(path.join(spoolDir, 'cursor.json'), 'utf8'))
+    expect(cursor.file).toBe(left[0])
+
+    // A second reader picking up from that cursor adds nothing.
+    const again = new SpoolFollower(spoolDir, engine())
+    await again.load()
+    expect(await again.poll()).toBe(0)
+    expect(await sessions()).toHaveLength(files * 2 - 1)
+  })
+
+  it('writes straight through once it has caught up', async () => {
+    await write('spool-0000000000001.jsonl', [{ t: at(0), e: 'start' }, ...stretch(0, 13, 'Code', 'main.ts - opentime')])
+    const e = engine()
+    const follower = new SpoolFollower(spoolDir, e)
+    await follower.poll()
+    expect(await sessions()).toHaveLength(0)
+    // Outside a read, a finished session is not held back for the next one.
+    await e.tracker.flushOpenSession()
+    expect(await sessions()).toHaveLength(1)
+  })
 })

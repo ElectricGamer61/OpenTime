@@ -102,6 +102,11 @@ export function startTimeId(startTime: number): string {
 export class SessionBuilder {
   private open: OpenSession | null = null
   private opts: SessionBuilderOptions
+  /**
+   * Where the last window was filed. Most samples are the same window as the
+   * one before, and its answer cannot change until the rules do.
+   */
+  private resolved: { app: string; title: string; url: string; address: string; resolution: CategoryResolution } | null = null
 
   constructor(opts: SessionBuilderOptions) {
     this.opts = opts
@@ -110,6 +115,20 @@ export class SessionBuilder {
   /** Swap rules/projects/settings without losing the open session. */
   updateOptions(patch: Partial<SessionBuilderOptions>): void {
     this.opts = { ...this.opts, ...patch }
+    this.resolved = null
+  }
+
+  private resolve(sample: WindowSample): CategoryResolution {
+    const title = sample.title || ''
+    const url = sample.url || ''
+    const address = sample.address || ''
+    const last = this.resolved
+    if (last && last.app === sample.app && last.title === title && last.url === url && last.address === address) {
+      return last.resolution
+    }
+    const resolution = resolveCategory(sample, this.opts.rules, this.opts.projects)
+    this.resolved = { app: sample.app, title, url, address, resolution }
+    return resolution
   }
 
   /** The session currently accumulating, or null. */
@@ -146,7 +165,7 @@ export class SessionBuilder {
       return []
     }
 
-    let resolution: CategoryResolution = resolveCategory(sample, this.opts.rules, this.opts.projects)
+    let resolution: CategoryResolution = this.resolve(sample)
     const carried =
       resolution.source === 'default' &&
       continuing &&

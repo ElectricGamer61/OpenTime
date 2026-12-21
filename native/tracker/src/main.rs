@@ -169,6 +169,7 @@ struct Tracker {
     spool_opened: Instant,
     control: Control,
     control_seen: Option<SystemTime>,
+    command_seen: Option<SystemTime>,
     command_id: u64,
     paused: bool,
     paused_until: Option<u64>,
@@ -195,6 +196,7 @@ impl Tracker {
             spool_opened: Instant::now(),
             control: Control::default(),
             control_seen: None,
+            command_seen: None,
             command_id: 0,
             paused: false,
             paused_until: None,
@@ -291,8 +293,17 @@ impl Tracker {
         }
     }
 
-    fn read_command(&self) -> Option<Command> {
-        fs::read(self.file("command.json")).ok().and_then(|b| serde_json::from_slice(&b).ok())
+    /// The app's request, if the file changed since the last look. This runs
+    /// every second all day, so an unchanged file costs one glance at its
+    /// date rather than a read.
+    fn read_command(&mut self) -> Option<Command> {
+        let path = self.file("command.json");
+        let seen = modified(&path);
+        if seen == self.command_seen {
+            return None;
+        }
+        self.command_seen = seen;
+        fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok())
     }
 
     fn pause(&mut self, minutes: u64) {
@@ -389,7 +400,10 @@ impl Tracker {
         }
         self.away = false;
 
-        let Some((seen, bounds)) = self.front_window() else {
+        // The libraries underneath talk to whatever program is in front, and
+        // a fault in one of them is treated as "nothing seen this time".
+        let front = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.front_window())).unwrap_or(None);
+        let Some((seen, bounds)) = front else {
             if !self.blank {
                 self.write(&Line { t, ..Default::default() });
                 self.last = None;
@@ -780,6 +794,12 @@ fn main() {
                 }
             }
             Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
+                // Started by the system at sign-in, the tracker can be up
+                // before the taskbar is. Tracking does not wait for the
+                // icon; the icon is tried again until it is there.
+                if !no_tray && tray.is_none() {
+                    tray = TrayUi::new(tracker.paused);
+                }
                 quit = !tracker.heartbeat(&mut redraw);
             }
             Event::UserEvent(Wake::Menu(e)) => {

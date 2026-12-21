@@ -46,8 +46,9 @@ your computer.
    OpenTime read that browser's address; click **OK**.
 
 OpenTime then lives in the menu bar at the top of the screen and tracks in the
-background. Click its icon to open the window. Turn on **Settings, General,
-Start when I sign in** so it is always running. On a Mac it does not update
+background. Click its icon to open the window. It starts when you sign in
+unless you turn that off (**Settings, General, Start when I sign in**), and it
+never speaks up on its own. On a Mac it does not update
 itself: download the newer `.dmg` and drag it over the old one; your data is kept.
 
 Windows 10 and 11, and macOS 12 or newer, are supported.
@@ -112,7 +113,8 @@ too if you want it gone.
 - Says why each block was filed where it was, in one sentence.
 - Private apps and private subjects that are never recorded at all.
 - Pause from the tray or with `Ctrl+Alt+P`, for 15, 30 or 60 minutes or until you resume.
-- Starts at sign-in, quietly in the tray (optional).
+- Starts at sign-in, quietly in the tray, and stays out of the way until you
+  open it. On Windows the sign-in entry starts the 1 MB tracker directly.
 
 **Seeing your day**
 - Calendar: your day as a timeline, by project or by app. Day, week, month and year.
@@ -130,7 +132,7 @@ too if you want it gone.
 - Pomodoro: 25 minutes of focus, 5 minutes of break, repeating.
 - Distraction blocking during focus sessions (optional): a list of sites and
   apps to cover, with "Allow 5 minutes" when you really need one.
-- Break reminders after a long stretch without a break (optional).
+- Break reminders after a long stretch without a break (optional, off until you turn them on).
 - Ambient sounds and a small music player (lo-fi, whale song, alpha waves, classical).
 
 **Goals**

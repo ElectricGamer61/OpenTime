@@ -32,5 +32,7 @@ features = [
 opt-level = "z"
 lto = true
 codegen-units = 1
-panic = "abort"
+# Not "abort": a fault inside the window or address libraries must cost one
+# look, not the whole tracker (see `look` in src/main.rs). Nothing restarts
+# the tracker until the next sign-in or the next time the app is opened.
 strip = true

@@ -133,10 +133,32 @@ const escapeRe = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** A keyword that names a site or a path on one, rather than a word. */
 const isWebTerm = (term: string) => /[.:/]/.test(term) && !/\s/.test(term)
 
+/**
+ * Compiled patterns, kept. Every window sample is checked against every
+ * keyword, and building the same pattern each time was most of the cost of
+ * sorting. The patterns carry no state (no `g` flag), so sharing is safe.
+ */
+const PATTERN_CACHE_LIMIT = 4000
+const wordPatterns = new Map<string, RegExp>()
+const namePatterns = new Map<string, RegExp | null>()
+
+function remember<V>(cache: Map<string, V>, key: string, make: () => V): V {
+  if (cache.has(key)) return cache.get(key) as V
+  // Keywords are few; this only stops an odd case from growing without end.
+  if (cache.size >= PATTERN_CACHE_LIMIT) cache.clear()
+  const value = make()
+  cache.set(key, value)
+  return value
+}
+
 /** Whole-word, case-insensitive containment. */
 function hasWord(text: string, word: string): boolean {
   if (!word || !text) return false
-  return new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRe(word)}($|[^\\p{L}\\p{N}])`, 'iu').test(text)
+  return remember(
+    wordPatterns,
+    word,
+    () => new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRe(word)}($|[^\\p{L}\\p{N}])`, 'iu')
+  ).test(text)
 }
 
 /**
@@ -169,13 +191,21 @@ export function titleNamesSite(title: string, site: string): boolean {
  * word "resolve".
  */
 export function pageTitle(input: Pick<WindowSample, 'app' | 'title'>): string {
-  const app = (input.app || '').trim().toLowerCase()
+  const rawApp = input.app || ''
   const title = input.title || ''
-  if (!app) return title
-  const parts = title.split(/\s[-–—|·•]\s/)
-  const kept = parts.filter((part) => part.trim().toLowerCase() !== app)
-  return kept.length ? kept.join(' - ') : ''
+  // Asked once per keyword for the same window, so the last answer is kept.
+  if (rawApp === lastPage.app && title === lastPage.title) return lastPage.page
+  const app = rawApp.trim().toLowerCase()
+  let page = title
+  if (app) {
+    const parts = title.split(/\s[-–—|·•]\s/)
+    const kept = parts.filter((part) => part.trim().toLowerCase() !== app)
+    page = kept.length ? kept.join(' - ') : ''
+  }
+  lastPage = { app: rawApp, title, page }
+  return page
 }
+let lastPage = { app: '', title: '', page: '' }
 
 /**
  * Where a keyword was found, or null. A site keyword ("youtube.com",
@@ -206,6 +236,10 @@ function findTerm(term: string, input: MatchInput): 'page' | 'app' | null {
  * evidence on their own.
  */
 function namePattern(name: string): RegExp | null {
+  return remember(namePatterns, name, () => buildNamePattern(name))
+}
+
+function buildNamePattern(name: string): RegExp | null {
   const words = name
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .toLowerCase()
