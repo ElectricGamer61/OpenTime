@@ -876,7 +876,28 @@ async function endFocusSession(): Promise<FocusEndResult> {
  * that would launch an empty Electron window at every login.
  */
 function applyLoginItem(openAtLogin: boolean): void {
-  if (!app.isPackaged) return
+  // An automated run against a throwaway data folder must never rewrite the
+  // sign-in entry of the person whose computer it runs on.
+  if (!app.isPackaged || process.argv.includes('--test-offscreen')) return
+  if (process.platform === 'win32') {
+    // Windows runs the entry as one command line and Electron writes it as
+    // given, so every path is quoted here: a profile folder with a space in
+    // its name would otherwise cut the command short.
+    const quote = (arg: string) => `"${arg}"`
+    if (background) {
+      // Windows starts the tracker itself: about a megabyte, where starting
+      // the app only to have it start the tracker loaded a browser engine at
+      // every sign-in.
+      app.setLoginItemSettings({
+        openAtLogin,
+        path: quote(background.binary),
+        args: background.launchArgs().map((arg) => (arg.startsWith('--') ? arg : quote(arg))),
+      })
+    } else {
+      app.setLoginItemSettings({ openAtLogin, path: quote(process.execPath), args: [HIDDEN_FLAG] })
+    }
+    return
+  }
   // Started at sign-in, OpenTime goes straight to the tray; see createWindow.
   app.setLoginItemSettings({ openAtLogin, args: [HIDDEN_FLAG] })
 }

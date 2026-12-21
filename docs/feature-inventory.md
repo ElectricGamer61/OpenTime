@@ -499,7 +499,12 @@ origin, no CSP change.
 | | |
 |---|---|
 | Status | **Shipped** |
-| Where | `src/main/main.ts`, `src/main/tracker.ts` |
+| Where | `native/tracker/src/main.rs` (tray, shortcuts), `src/main/main.ts`, `src/main/tracker.ts` |
+
+Since 0.7.0 the tray icon, its menu (Open OpenTime, Pause tracking, Quit) and
+the two shortcuts belong to the background tracker; the Electron tray and
+`registerGlobalShortcuts()` described below remain only for the in-process
+fallback (demo capture, or a build without the tracker).
 
 Pause for 15/30/60 minutes or until resumed, from the tray. A timed pause exists
 because the alternative people actually reach for is quitting the app — and then

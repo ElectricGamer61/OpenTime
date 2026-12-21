@@ -46,8 +46,36 @@ async function adHocSignMac(context) {
   execFileSync('codesign', ['--verify', '--deep', '--strict', app], { stdio: 'inherit' })
 }
 
+/**
+ * Leave out the graphics libraries the Windows app never loads.
+ *
+ * OpenTime draws with the processor (src/main/main.ts turns the graphics
+ * process off, which is what halves its memory), so the GPU drivers Electron
+ * ships are dead weight: about 20 MB installed. Checked by running the app
+ * and the screenshot script without them. If hardware acceleration is ever
+ * turned back on, this list has to go.
+ */
+const UNUSED_ON_WINDOWS = [
+  'd3dcompiler_47.dll',
+  'libEGL.dll',
+  'libGLESv2.dll',
+  'vk_swiftshader.dll',
+  'vk_swiftshader_icd.json',
+  'vulkan-1.dll',
+]
+
+async function dropUnusedGraphics(context) {
+  if (context.electronPlatformName !== 'win32') return
+  const fs = require('node:fs')
+  const path = require('node:path')
+  for (const name of UNUSED_ON_WINDOWS) fs.rmSync(path.join(context.appOutDir, name), { force: true })
+}
+
 module.exports = {
-  afterPack: adHocSignMac,
+  afterPack: async (context) => {
+    await dropUnusedGraphics(context)
+    await adHocSignMac(context)
+  },
   appId: 'app.opentime.desktop',
   productName: 'OpenTime',
   // Source maps are for development; they are several times the size of the

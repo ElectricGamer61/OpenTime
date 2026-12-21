@@ -109,6 +109,18 @@ export class BackgroundTracker {
     return !!state && !state.quit && alive(state.pid)
   }
 
+  /** The program and what it is started with: here, and by Windows at sign-in. */
+  get binary(): string {
+    return this.opts.binary
+  }
+
+  launchArgs(): string[] {
+    const args = ['--data-dir', this.opts.dataDirectory, '--app', this.opts.appPath, '--app-version', this.opts.appVersion]
+    for (const arg of this.opts.appArgs) args.push('--app-arg', arg)
+    if (this.opts.headless) args.push('--no-tray')
+    return args
+  }
+
   /**
    * Make sure the tracker is running, and that it is this version's.
    *
@@ -121,11 +133,8 @@ export class BackgroundTracker {
     if (state && alive(state.pid) && !state.quit && state.appVersion !== this.opts.appVersion) {
       await this.quit()
     }
-    const args = ['--data-dir', this.opts.dataDirectory, '--app', this.opts.appPath, '--app-version', this.opts.appVersion]
-    for (const arg of this.opts.appArgs) args.push('--app-arg', arg)
-    if (this.opts.headless) args.push('--no-tray')
     try {
-      const child = spawn(this.opts.binary, args, { detached: true, stdio: 'ignore', windowsHide: true })
+      const child = spawn(this.opts.binary, this.launchArgs(), { detached: true, stdio: 'ignore', windowsHide: true })
       child.on('error', (err) => console.error('[tracker] could not start:', err))
       child.unref()
     } catch (err) {

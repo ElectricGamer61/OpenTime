@@ -34,6 +34,19 @@ function builder(overrides: Partial<ConstructorParameters<typeof SessionBuilder>
 }
 
 describe('SessionBuilder', () => {
+  it('files the same window differently as soon as the projects change', () => {
+    const b = builder()
+    const t0 = at(2026, 3, 14, 9)
+    const window = { app: 'Figma', title: 'Landing page' }
+    b.sample(window, t0)
+    expect(b.current?.category).toBe('Uncategorized')
+    // The answer for a window is remembered between samples; new projects
+    // must not be answered from memory.
+    b.updateOptions({ projects: [...projects, { id: 'p3', name: 'Design', color: '#fff', keywords: ['figma'] }] })
+    b.sample(window, t0 + 5000)
+    expect(b.current?.category).toBe('Design')
+  })
+
   it('holds one session open across repeated samples of the same activity', () => {
     const b = builder()
     const t0 = at(2026, 3, 14, 9)

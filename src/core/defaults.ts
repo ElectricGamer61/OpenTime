@@ -31,8 +31,11 @@ export const DEFAULT_SETTINGS: Settings = {
   retentionDays: 0,
   captureMode: 'auto',
   seedDemoWhenUnavailable: false,
-  launchAtLogin: false,
-  notificationsEnabled: true,
+  // OpenTime is meant to be forgotten about: it starts with the computer and
+  // says nothing until its window is opened. Break nudges are there for
+  // whoever turns them on.
+  launchAtLogin: true,
+  notificationsEnabled: false,
   theme: 'system',
   checkForUpdates: false,
   blocking: {
@@ -218,8 +221,9 @@ export function sanitizeSettings(input: Partial<Settings> | null | undefined): S
     captureMode,
     seedDemoWhenUnavailable:
       raw.seedDemoWhenUnavailable === undefined ? false : !!raw.seedDemoWhenUnavailable,
-    launchAtLogin: !!raw.launchAtLogin,
-    notificationsEnabled: raw.notificationsEnabled === undefined ? true : !!raw.notificationsEnabled,
+    launchAtLogin: raw.launchAtLogin === undefined ? DEFAULT_SETTINGS.launchAtLogin : !!raw.launchAtLogin,
+    notificationsEnabled:
+      raw.notificationsEnabled === undefined ? DEFAULT_SETTINGS.notificationsEnabled : !!raw.notificationsEnabled,
     theme: raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : 'system',
     onboardedAt: Number.isFinite(Number(raw.onboardedAt)) && Number(raw.onboardedAt) > 0
       ? Number(raw.onboardedAt)

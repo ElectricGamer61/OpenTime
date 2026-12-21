@@ -105,9 +105,18 @@ export class SpoolEngine {
   private last: WindowSample | null = null
   private lastTime = 0
   private seenAt = 0
+  /**
+   * While the follower is replaying, finished sessions wait here and go to
+   * storage together (see `settle`). Catching up on a day the window was
+   * shut finishes several hundred sessions; one write each made the window
+   * slow to open.
+   */
+  private batching = false
+  private heldSessions: Session[] = []
+  private heldIdle: Array<{ key: string; block: IdleBlock }> = []
 
   constructor(
-    storage: Sink,
+    private readonly sink: Sink,
     settings: Settings,
     projects: Project[],
     rules: CategoryRule[],
@@ -115,11 +124,13 @@ export class SpoolEngine {
   ) {
     const counted = {
       appendSessions: async (sessions: Session[]) => {
-        await storage.appendSessions(sessions)
+        if (this.batching) this.heldSessions.push(...sessions)
+        else await sink.appendSessions(sessions)
         this.commits += 1
       },
       appendIdle: async (key: string, block: IdleBlock) => {
-        await storage.appendIdle(key, block)
+        if (this.batching) this.heldIdle.push({ key, block })
+        else await sink.appendIdle(key, block)
         this.commits += 1
       },
     }
@@ -203,6 +214,27 @@ export class SpoolEngine {
     }
   }
 
+  /** Start holding finished pieces back; `settle` writes them. */
+  hold(): void {
+    this.batching = true
+  }
+
+  /**
+   * Wait until everything finished so far is in storage. The cursor is only
+   * ever saved after this, so a crash before it replays the same lines and
+   * the ids keep that from doubling anything.
+   */
+  async settle(release = false): Promise<void> {
+    await this.tracker.drain()
+    const sessions = this.heldSessions
+    const idle = this.heldIdle
+    this.heldSessions = []
+    this.heldIdle = []
+    if (release) this.batching = false
+    if (sessions.length) await this.sink.appendSessions(sessions)
+    for (const { key, block } of idle) await this.sink.appendIdle(key, block)
+  }
+
   state(): SpoolEngineState {
     return { last: this.last, lastTime: this.lastTime, tracker: this.tracker.snapshot() }
   }
@@ -220,6 +252,8 @@ interface Cursor extends SpoolEngineState {
 }
 
 const SPOOL_RE = /^spool-\d+\.jsonl$/
+/** How many finished logs are cleared away per cursor save while catching up. */
+const CLEAR_EVERY = 24
 /** With nothing finished to record, the cursor is still saved this often. */
 const SAVE_EVERY_MS = 30_000
 
@@ -281,7 +315,26 @@ export class SpoolFollower {
   }
 
   private async read(): Promise<number> {
+    this.engine.hold()
+    try {
+      return await this.replay()
+    } finally {
+      await this.engine.settle(true)
+    }
+  }
+
+  private async replay(): Promise<number> {
     let applied = 0
+    // Logs read to their end. They are deleted a batch at a time, and only
+    // once a cursor that is past them has been saved: catching up on a week
+    // is several hundred files, and a save for each was most of the wait.
+    const finished = new Set<string>()
+    const clear = async () => {
+      if (!finished.size) return
+      await this.save()
+      await Promise.all([...finished].map((name) => fs.rm(path.join(this.dir, name), { force: true }).catch(() => {})))
+      finished.clear()
+    }
     for (;;) {
       const files = await this.files()
       if (!files.length) break
@@ -312,13 +365,14 @@ export class SpoolFollower {
       this.file = newer[0]
       this.offset = 0
       if (this.readOnly) continue
-      await this.save()
-      for (const f of done) await fs.rm(path.join(this.dir, f), { force: true }).catch(() => {})
+      for (const name of done) finished.add(name)
+      if (finished.size >= CLEAR_EVERY) await clear()
     }
+    await clear()
 
     // Save once what was finished is on disk, and now and then regardless so
     // a long open session is not replayed from its very beginning.
-    await this.engine.tracker.drain()
+    await this.engine.settle()
     if (!this.readOnly && this.dirty && (this.engine.commits !== this.savedCommits || Date.now() - this.savedAt >= SAVE_EVERY_MS)) {
       await this.save()
     }
@@ -343,7 +397,7 @@ export class SpoolFollower {
 
   /** Write the cursor. Also called on quit, so the open session survives it. */
   async save(): Promise<void> {
-    await this.engine.tracker.drain()
+    await this.engine.settle()
     const cursor: Cursor = { file: this.file, offset: this.offset, ...this.engine.state() }
     const tmp = `${this.cursorPath}.tmp`
     try {
