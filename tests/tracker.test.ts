@@ -67,7 +67,10 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.useRealTimers()
-  await fs.rm(dir, { recursive: true, force: true })
+  // The store may still be writing a day file in the background; deleting
+  // the folder underneath it fails the test that happened to be running.
+  await storage.flush().catch(() => {})
+  await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
 })
 
 /**
