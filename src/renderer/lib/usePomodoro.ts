@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { PomodoroPhase } from '../../core/pomodoro'
 import { otherPhase, pomodoroCountdown } from '../../core/pomodoro'
+import { client } from '../state/client'
 import { useNow } from '../state/useOpenTime'
 import type { OpenTimeState } from '../state/useOpenTime'
 
@@ -50,6 +51,12 @@ export function usePomodoro(app: OpenTimeState) {
   const now = useNow(1000, run !== null)
   const runRef = useRef(run)
   runRef.current = run
+  // The run lives in this window. While there is one, closing the window
+  // must only hide it, or the break (no focus session open) would end the app.
+  const running = run !== null
+  useEffect(() => {
+    client().keepAlive(running)
+  }, [running])
   /**
    * Bumped by every action that can open a work session (the tick, skip,
    * resume). `advanceTo` snapshots it before awaiting `openWork` and checks

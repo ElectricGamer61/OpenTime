@@ -35,6 +35,7 @@ const api: OpenTimeApi = {
   startFocus: (input) => ipcRenderer.invoke(CHANNELS.startFocus, input),
   endFocus: () => ipcRenderer.invoke(CHANNELS.endFocus),
   extendFocus: (minutes) => ipcRenderer.invoke(CHANNELS.extendFocus, minutes),
+  keepAlive: (busy) => ipcRenderer.send(CHANNELS.keepAlive, busy),
   checkForUpdates: () => ipcRenderer.invoke(CHANNELS.checkForUpdates),
   installUpdate: () => ipcRenderer.invoke(CHANNELS.installUpdate),
   openFeedback: (kind) => ipcRenderer.invoke(CHANNELS.openFeedback, kind),

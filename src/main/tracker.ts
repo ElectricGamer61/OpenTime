@@ -12,7 +12,7 @@
  */
 
 import { dayKey } from '../core/day'
-import { makeIdleBlock, SessionBuilder } from '../core/sessions'
+import { makeIdleBlock, SessionBuilder, startTimeId, type OpenSession } from '../core/sessions'
 import type { CategoryRule, IdleBlock, Project, Session, Settings, TrackerStatus } from '../core/types'
 import type { Capture } from './capture'
 import type { Storage } from './storage/Storage'
@@ -28,6 +28,24 @@ export interface TrackerDeps {
   onChange?: (status: TrackerStatus) => void
   /** Fired when the focus-block nudge is due. */
   onBreakSuggestion?: (minutes: number) => void
+  /**
+   * Driven from outside, one `advance()` per observation, with no timers of
+   * its own. This is how the engine runs when the looking is done by the
+   * background tracker and replayed from its log (see `spool.ts`): the clock,
+   * the window and the idle time all come from the log line being replayed.
+   */
+  manual?: boolean
+}
+
+/** Everything needed to carry on later exactly where the engine stopped. */
+export interface TrackerSnapshot {
+  open: OpenSession | null
+  running: boolean
+  paused: boolean
+  mode: 'active' | 'idle'
+  stretchStart: number | null
+  idleStart: number | null
+  pausedUntil: number | null
 }
 
 /** Cheap heartbeat interval while idle — the user isn't generating data. */
@@ -59,7 +77,41 @@ export class Tracker {
       ignoredTitleKeywords: settings.ignoredTitleKeywords,
       rules,
       projects,
+      // Replaying the same stretch of log must give the same sessions.
+      makeId: deps.manual ? startTimeId : undefined,
     })
+  }
+
+  /** What to save so a later run can `restore` and continue mid-session. */
+  snapshot(): TrackerSnapshot {
+    return {
+      open: this.builder.current ? { ...this.builder.current } : null,
+      running: this.running,
+      paused: this.paused,
+      mode: this.mode,
+      stretchStart: this.stretchStart,
+      idleStart: this.idleStart,
+      pausedUntil: this.pausedUntil,
+    }
+  }
+
+  restore(snapshot: TrackerSnapshot): void {
+    this.clearTimer()
+    this.clearResumeTimer()
+    this.builder.restore(snapshot.open)
+    this.running = snapshot.running
+    this.paused = snapshot.paused
+    this.mode = snapshot.mode
+    this.stretchStart = snapshot.stretchStart
+    this.idleStart = snapshot.idleStart
+    this.pausedUntil = snapshot.pausedUntil
+  }
+
+  /** One observation in manual mode: whichever tick the current mode calls for. */
+  advance(): void {
+    if (!this.running || this.paused) return
+    if (this.mode === 'active') this.tick()
+    else this.idleTick()
   }
 
   private now(): number {
@@ -95,6 +147,9 @@ export class Tracker {
     this.clearResumeTimer()
     this.pausedUntil = null
     this.track(this.commit(this.builder.flush()))
+    // Away when it stopped: the away block ends here, not whenever tracking
+    // next starts.
+    if (this.mode === 'idle') this.closeIdleBlock(this.now())
     this.running = false
     this.mode = 'idle'
     this.stretchStart = null
@@ -109,10 +164,13 @@ export class Tracker {
    * it again and lose the afternoon. Resuming is scheduled rather than
    * remembered.
    */
-  pause(minutes?: number): void {
+  pause(minutes?: number, until?: number): void {
     if (!this.running) return
     this.clearResumeTimer()
-    if (minutes && minutes > 0) {
+    if (this.deps.manual) {
+      // Whoever is driving also ends the pause; this only records when.
+      this.pausedUntil = until ?? (minutes && minutes > 0 ? this.now() + minutes * 60_000 : null)
+    } else if (minutes && minutes > 0) {
       this.pausedUntil = this.now() + minutes * 60_000
       this.resumeTimer = setTimeout(() => {
         this.resumeTimer = null
@@ -232,8 +290,10 @@ export class Tracker {
       this.stretchStart = this.now()
       this.breakSuggested = false
     }
-    this.timer = setInterval(() => this.tick(), this.settings.pollIntervalSeconds * 1000)
-    this.timer.unref?.()
+    if (!this.deps.manual) {
+      this.timer = setInterval(() => this.tick(), this.settings.pollIntervalSeconds * 1000)
+      this.timer.unref?.()
+    }
     this.emit()
   }
 
@@ -244,8 +304,10 @@ export class Tracker {
     this.breakSuggested = false
     // The idle stretch began when input stopped, not when we noticed.
     this.idleStart = now - this.settings.idleThresholdSeconds * 1000
-    this.timer = setInterval(() => this.idleTick(), IDLE_POLL_MS)
-    this.timer.unref?.()
+    if (!this.deps.manual) {
+      this.timer = setInterval(() => this.idleTick(), IDLE_POLL_MS)
+      this.timer.unref?.()
+    }
     this.emit()
   }
 
