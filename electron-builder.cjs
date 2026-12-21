@@ -36,6 +36,12 @@ async function adHocSignMac(context) {
   const { execFileSync } = require('node:child_process')
   const path = require('node:path')
   const app = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`)
+  // The background tracker sits outside the places --deep looks, and a Mac
+  // will not run a program with a broken or missing signature. It is one
+  // file for both chips (see scripts/build-tracker.mjs), so it is signed on
+  // its own first.
+  const tracker = path.join(app, 'Contents', 'Resources', 'app.asar.unpacked', 'dist', 'native', 'opentime-tracker')
+  execFileSync('codesign', ['--force', '--sign', '-', tracker], { stdio: 'inherit' })
   execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], { stdio: 'inherit' })
   execFileSync('codesign', ['--verify', '--deep', '--strict', app], { stdio: 'inherit' })
 }
@@ -51,8 +57,8 @@ module.exports = {
   // packs, tens of MB that would never be opened.
   electronLanguages: ['en-US'],
   compression: 'maximum',
-  // The address-bar reader is a program the app starts, and Windows cannot
-  // run an .exe from inside an asar archive.
+  // The background tracker and the address-bar reader are programs the app
+  // starts, and a program cannot be run from inside an asar archive.
   asarUnpack: ['dist/native/**'],
   directories: {
     output: 'release',
@@ -92,6 +98,8 @@ module.exports = {
     // The data folder lives in the user's app-data directory, apart from the
     // program. Installing, updating and uninstalling never touch it.
     deleteAppDataOnUninstall: false,
+    // Stops the background tracker before its file is replaced or removed.
+    include: 'build/installer.nsh',
     installerIcon: 'build/icon.ico',
     uninstallerIcon: 'build/icon.ico',
   },

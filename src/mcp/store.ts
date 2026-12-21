@@ -16,6 +16,7 @@ import { DEFAULT_DAY_START_HOUR } from '../core/day'
 import { migrateConfig } from '../core/defaults'
 import { DAY_KEY_RE, foldRecord, parseJournal, recordKeys } from '../core/journal'
 import type { DayRecord, Project, Session, StoreConfig } from '../core/types'
+import { pendingRecords } from '../main/spool'
 
 /**
  * Where the app keeps its data: Electron's `userData` for a product named
@@ -76,12 +77,23 @@ export class ReadOnlyStore {
     return [...keys].sort()
   }
 
+  /**
+   * Writes not yet in a day file: the app's journal, then whatever the
+   * background tracker has logged since the app last read it.
+   */
   private async journal() {
+    let records: ReturnType<typeof parseJournal> = []
     try {
-      return parseJournal(await fs.readFile(path.join(this.root, 'journal.jsonl'), 'utf8'))
+      records = parseJournal(await fs.readFile(path.join(this.root, 'journal.jsonl'), 'utf8'))
     } catch {
-      return []
+      // No journal: everything is in the day files.
     }
+    try {
+      records = [...records, ...(await pendingRecords(this.root, await this.config()))]
+    } catch {
+      // No tracker log, or one mid-write: answer from what is stored.
+    }
+    return records
   }
 
   private async readDayFile(key: string): Promise<DayFile> {

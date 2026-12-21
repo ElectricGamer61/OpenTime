@@ -22,7 +22,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - run: npm ci
 
@@ -68,7 +68,11 @@ jobs:
             }
           }
 
+      # A release without the background tracker would quietly fall back to
+      # tracking inside the app, at twenty times the memory. Fail instead.
       - run: npm run package:win
+        env:
+          OPENTIME_REQUIRE_TRACKER: 1
 
       - name: Zip the unpacked build
         shell: pwsh
@@ -98,6 +102,11 @@ jobs:
             throw "OpenTime.exe exited early with code $($proc.ExitCode)"
           }
           Write-Host "OpenTime.exe is running (PID $($proc.Id))"
+          # The app starts the background tracker, which outlives it by design.
+          $tracker = Get-Process opentime-tracker -ErrorAction SilentlyContinue
+          if (-not $tracker) { throw "The installed app did not start the background tracker" }
+          Write-Host "opentime-tracker.exe is running (PID $($tracker.Id))"
+          $tracker | Stop-Process -Force
           Stop-Process -Id $proc.Id -Force
           # Stop-Process requests termination and returns without waiting for
           # the OS to actually finish tearing the process down, so the next
@@ -168,15 +177,17 @@ jobs:
           node scripts/verify-install.mjs $exePath
           if ($LASTEXITCODE -ne 0) { throw "verify-install failed" }
 
-      # Being light is the point of the app, so it is checked like any other
-      # behaviour: the installed app, sitting in the tray with no window, has
-      # to stay inside a memory budget (it measures about 25 MB).
-      - name: Check the installed app stays light in the tray
+      # Background tracking end to end, with the installed programs: the app
+      # starts the tracker, reads its log, pause and resume travel both ways,
+      # closing the window ends the app and not the tracker. Being light is
+      # the point, so it is checked like any other behaviour: the tracker has
+      # to stay inside a memory budget (it measures about 1 MB).
+      - name: Check background tracking in the installed app
         shell: pwsh
         run: |
           $exePath = Join-Path $env:LOCALAPPDATA "Programs\OpenTime\OpenTime.exe"
-          node scripts/measure.mjs --exe $exePath --seconds 20 --budget 45
-          if ($LASTEXITCODE -ne 0) { throw "the tray footprint is over budget" }
+          node scripts/verify-tracker.mjs --exe $exePath --budget 12
+          if ($LASTEXITCODE -ne 0) { throw "background tracking check failed" }
 
       # electron-builder can only stamp build/icon.ico into the .exe's
       # resources (rcedit) on a real Windows host, and NSIS shortcut/installer
@@ -316,7 +327,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - run: npm ci
 
@@ -329,7 +340,12 @@ jobs:
 
       - run: npm test
 
+      # The tracker is built once for both chips and joined into one file.
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
       - run: npm run package:mac
+        env:
+          OPENTIME_REQUIRE_TRACKER: 1
 
       # Proves the packaged app for this runner's chip starts, loads the real
       # window-capture module (not the example-data fallback), and writes its
@@ -347,20 +363,17 @@ jobs:
             if (h.demo !== false || !/x-win/.test(h.adapter)) { console.error('expected native capture, got', h); process.exit(1) }
             console.log('native capture is active:', h.adapter)
           " "$data/capture-health.json"
-          "$app/Contents/MacOS/OpenTime" --user-data-dir="$data" --hidden &
-          pid=$!
-          sleep 12
-          kill -0 "$pid" || { echo "OpenTime exited early"; exit 1; }
-          kill "$pid"
-          test -f "$data/opentime/meta.json"
-          echo "the packaged app ran and wrote its data folder"
+          lipo -archs "$app/Contents/Resources/app.asar.unpacked/dist/native/opentime-tracker"
 
-      # Reported, not budgeted: macOS counts shared system memory against
-      # every process, so the figure is not comparable with the Windows one.
-      - name: Report the tray footprint
+      # The same end-to-end check as on Windows. This runner has no one to
+      # grant macOS's screen permissions, so the tracker sees no window
+      # names here; everything else about the arrangement is exercised. The
+      # memory figure is reported, not budgeted: macOS counts shared system
+      # memory against every process.
+      - name: Check background tracking in the packaged app
         run: |
           app=$(ls -d release/mac-arm64/OpenTime.app 2>/dev/null || ls -d release/mac/OpenTime.app)
-          node scripts/measure.mjs --exe "$app/Contents/MacOS/OpenTime" --seconds 20
+          node scripts/verify-tracker.mjs --exe "$app/Contents/MacOS/OpenTime"
 
       - name: Attach the Mac build to the release
         env:

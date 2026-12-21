@@ -57,11 +57,14 @@ export interface SessionBuilderOptions {
   projects: Project[]
   /** Stamped onto every emitted session; 'capture' unless the demo generator says otherwise. */
   source?: SessionSource
-  /** Injected so tests get stable ids; defaults to a time+counter id. */
-  makeId?: () => string
+  /**
+   * Injected so tests get stable ids; defaults to a time+counter id. Given
+   * the session's start, so an id can be made from it (see `startTimeId`).
+   */
+  makeId?: (startTime: number) => string
 }
 
-interface OpenSession {
+export interface OpenSession {
   category: string
   projectId?: string
   /** Pinned by the rule or project that filed it, when one does. */
@@ -87,6 +90,15 @@ function defaultMakeId(): string {
   return `s_${Date.now().toString(36)}_${idCounter.toString(36)}`
 }
 
+/**
+ * An id made from when the session began. Two sessions never start in the
+ * same millisecond, and building the same session twice gives the same id,
+ * which is what makes re-reading the tracker's log harmless.
+ */
+export function startTimeId(startTime: number): string {
+  return `s_${startTime.toString(36)}`
+}
+
 export class SessionBuilder {
   private open: OpenSession | null = null
   private opts: SessionBuilderOptions
@@ -103,6 +115,11 @@ export class SessionBuilder {
   /** The session currently accumulating, or null. */
   get current(): Readonly<OpenSession> | null {
     return this.open
+  }
+
+  /** Put back an open session saved from `current`, to carry on where it left off. */
+  restore(open: OpenSession | null): void {
+    this.open = open ? { ...open } : null
   }
 
   /**
@@ -215,7 +232,7 @@ export class SessionBuilder {
 
     const makeId = this.opts.makeId || defaultMakeId
     return splitAtDayBoundaries(open.startTime, end, this.opts.dayStartHour).map((seg) => ({
-      id: makeId(),
+      id: makeId(seg.start),
       category: open.category,
       projectId: open.projectId,
       app: open.app,

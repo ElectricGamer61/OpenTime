@@ -58,6 +58,7 @@ import type {
   UpdateState,
 } from '../shared/ipc'
 import { feedbackUrl, RELEASES_URL } from '../shared/project'
+import { BackgroundTracker, controlFor, trackerBinary } from './background'
 import { Blocker } from './blocker'
 import { createCapture, type Capture } from './capture'
 import { trayIcon, windowIconPath } from './icon'
@@ -74,6 +75,7 @@ import {
   REDIRECT_URI,
   type TokenSet,
 } from './calendar/google'
+import { SpoolEngine, SpoolFollower, TRACKER_ADAPTER } from './spool'
 import { FileStorage } from './storage/FileStorage'
 import { Tracker } from './tracker'
 import { Updater } from './updater'
@@ -120,6 +122,23 @@ let updater: Updater | null = null
 let activeFocus: ActiveFocus | null = null
 /** Set once the app is really quitting, so a close is not turned into a hide. */
 let quitting = false
+
+/**
+ * Background tracking, when this build has the tracker program.
+ *
+ * With it, the looking is done by a separate small program that also owns
+ * the tray icon (see `background.ts`), and this app is only the window: it
+ * reads what the tracker logged, and it exits when its window closes. Without
+ * it (example data, a source checkout without Rust, Linux) this process does
+ * the looking itself and stays in the tray, as it always did.
+ */
+let background: BackgroundTracker | null = null
+let follower: SpoolFollower | null = null
+let followTimer: NodeJS.Timeout | null = null
+/** True while old log is being replayed at start, so the window is not told about each line. */
+let catchingUp = false
+/** The renderer is running something that must outlive a closed window (a Pomodoro break). */
+let rendererBusy = false
 
 const tokenFile = () => path.join(app.getPath('userData'), 'opentime-google-tokens.json')
 
@@ -202,6 +221,10 @@ function createWindow(): void {
       return
     }
     mainWindow?.show()
+    // Started by the tracker's tray icon rather than by a click on the app
+    // itself, so macOS would otherwise open the window behind whatever is
+    // in front.
+    if (process.platform === 'darwin') app.focus({ steal: true })
   })
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -216,15 +239,21 @@ function createWindow(): void {
   // footprint small. But the music lives in the window: closing it mid-song
   // used to cut the sound off. While something is playing the window is only
   // hidden, and it is destroyed once the sound has stopped.
+  //
+  // With the background tracker the same rule covers this whole process: it
+  // has no reason to exist without a window, except while a focus session or
+  // a Pomodoro is running or something is playing.
   const win = mainWindow
+  const needed = () =>
+    win.webContents.isCurrentlyAudible() || (!!background && (!!activeFocus || rendererBusy))
   win.on('close', (event) => {
-    if (quitting || !tray || !win.webContents.isCurrentlyAudible()) return
+    if (quitting || !(tray || background) || !needed()) return
     event.preventDefault()
     win.hide()
     const timer = setInterval(() => {
       if (win.isDestroyed()) return clearInterval(timer)
       if (win.isVisible()) return clearInterval(timer)
-      if (!win.webContents.isCurrentlyAudible()) {
+      if (!needed()) {
         clearInterval(timer)
         win.destroy()
       }
@@ -235,7 +264,7 @@ function createWindow(): void {
   // window is open.
   if (process.platform === 'darwin') void app.dock?.show()
   win.on('hide', () => {
-    if (process.platform === 'darwin' && tray) app.dock?.hide()
+    if (process.platform === 'darwin' && (tray || background)) app.dock?.hide()
   })
   win.on('show', () => {
     if (process.platform === 'darwin') void app.dock?.show()
@@ -253,6 +282,7 @@ function showWindow(): void {
     if (mainWindow.isMinimized()) mainWindow.restore()
     mainWindow.show()
     mainWindow.focus()
+    if (process.platform === 'darwin') app.focus({ steal: true })
   }
 }
 
@@ -345,6 +375,92 @@ function registerGlobalShortcuts(): void {
   } catch (err) {
     console.error('[main] global shortcuts unavailable:', err)
   }
+}
+
+// ── Background tracker ───────────────────────────────────────────────────────
+
+/** Tell the tracker its settings, and whether to look every second for the blocker. */
+function syncTrackerControl(): void {
+  if (!background) return
+  const settings = storage.getSettings()
+  const blocking = !!activeFocus && settings.blocking.enabled && settings.blocking.targets.length > 0
+  background.control(controlFor(settings, blocking))
+  startFollowing(blocking ? 300 : 1000)
+}
+
+/** Read what the tracker has logged since the last look, on a steady beat. */
+function startFollowing(everyMs: number): void {
+  if (!follower) return
+  if (followTimer) clearInterval(followTimer)
+  let beats = 0
+  followTimer = setInterval(() => {
+    void follower?.poll().catch((err) => console.error('[spool] read failed:', err))
+    beats += 1
+    // Every ten seconds or so: is the tracker still there?
+    if ((beats * everyMs) % 10_000 < everyMs) checkTracker()
+  }, everyMs)
+}
+
+function checkTracker(): void {
+  if (!background || quitting) return
+  const state = background.state()
+  // Quit was chosen in the tray: that means all of OpenTime, this window too.
+  if (state?.quit) {
+    app.quit()
+    return
+  }
+  // It crashed or was killed. Tracking is the point, so bring it back.
+  if (!background.running()) void background.ensure()
+}
+
+function trackerHealth(): CaptureHealth {
+  const state = background?.state()
+  const blocked = state?.accessibility === false || state?.screenRecording === false
+  return {
+    adapter: TRACKER_ADAPTER,
+    demo: false,
+    notice: blocked
+      ? 'macOS has not given OpenTime the access it needs to see window names. ' +
+        'Open System Settings → Privacy & Security, turn OpenTime on under both ' +
+        'Accessibility and Screen Recording, then check again.'
+      : undefined,
+    remedy: blocked ? 'macos-accessibility' : undefined,
+    accessibilityTrusted: state?.accessibility,
+  }
+}
+
+/** Pause or resume through the tracker, and wait for it to say it has. */
+async function commandTracker(action: 'pause' | 'resume', minutes?: number): Promise<void> {
+  if (!background || !follower) return
+  background.command(action, minutes ?? 0)
+  const want = action === 'pause'
+  for (let i = 0; i < 20; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    await follower.poll()
+    if (tracker.status.paused === want) return
+  }
+}
+
+/** The break nudge, shown by this app on the tracker's behalf. */
+function showBreakNotice(minutes: number): void {
+  if (!Notification.isSupported()) return
+  new Notification({
+    title: 'OpenTime: focus checkpoint',
+    body: `${minutes} minutes of unbroken focus. A short break here protects the next block.`,
+    silent: true,
+  }).show()
+}
+
+/** What a second start of the app is asking this one to do. */
+function handleLaunchArgs(argv: string[]): void {
+  const notice = argv.find((a) => a.startsWith('--break-notice='))
+  if (notice) {
+    showBreakNotice(Number(notice.split('=')[1]) || 0)
+    return
+  }
+  if (argv.includes(HIDDEN_FLAG)) return
+  if (argv.includes('--toggle')) toggleWindow()
+  else showWindow()
 }
 
 // ── Data helpers ─────────────────────────────────────────────────────────────
@@ -688,13 +804,17 @@ async function importBackup(): Promise<ExportResult> {
   if (confirm.response !== 0) return { ok: false, message: 'Restore cancelled.' }
 
   const wasRunning = tracker.status.running
-  tracker.stop()
+  // With the background tracker there is no loop here to stop: closing the
+  // open session is enough, and the tracker itself never touches the store.
+  if (background) await tracker.flushOpenSession()
+  else tracker.stop()
   // `stop()` starts the final write; draining it before the swap is what stops
   // a session landing in the store a moment after the restore cleared it.
   await tracker.drain()
   await storage.replaceAll(backup.config, backup.days)
   tracker.reconfigure(storage.getSettings(), storage.getProjects(), storage.getRules())
-  if (wasRunning) tracker.start()
+  if (wasRunning && !background) tracker.start()
+  syncTrackerControl()
   broadcast(CHANNELS.dataEvent)
   return { ok: true, message: `Restored ${dayCount} day(s) from the backup.`, count: dayCount }
 }
@@ -719,6 +839,7 @@ async function endFocusSession(): Promise<FocusEndResult> {
   activeFocus = null
   buildTrayMenu()
   blocker?.sync()
+  syncTrackerControl()
 
   try {
     const sealed = sealFocus(await storage.getSessions(key), focus, endTime)
@@ -780,7 +901,17 @@ async function prepareToQuit(): Promise<void> {
   globalShortcut.unregisterAll()
   blocker?.dispose()
   updater?.dispose()
-  tracker?.stop()
+  if (followTimer) clearInterval(followTimer)
+  followTimer = null
+  if (follower) {
+    // The tracker carries on without this window. Read what it has written
+    // and remember the place, open session included, so the next start
+    // continues it rather than cutting it in two.
+    await follower.poll().catch(() => 0)
+    await follower.save()
+  } else {
+    tracker?.stop()
+  }
   // Drain before flushing: `stop()` starts the final write, and flushing a
   // store the last session has not reached yet would lose it.
   await Promise.resolve(tracker?.drain())
@@ -851,7 +982,13 @@ function registerIpc(): void {
 
   ipcMain.handle(
     CHANNELS.setTracking,
-    (_e, action: string, minutes?: number): TrackerStatus => {
+    async (_e, action: string, minutes?: number): Promise<TrackerStatus> => {
+      if (background) {
+        // The tracker owns pausing; this window only asks.
+        if (action === 'pause' || action === 'stop') await commandTracker('pause', minutes)
+        else await commandTracker('resume')
+        return statusNow()
+      }
       if (action === 'start') tracker.start()
       else if (action === 'pause') tracker.pause(minutes)
       else if (action === 'resume') tracker.resume()
@@ -868,10 +1005,11 @@ function registerIpc(): void {
     tracker.reconfigure(saved, storage.getProjects(), storage.getRules())
     applyLoginItem(saved.launchAtLogin)
     // A changed capture mode should take effect now, not at the next launch.
-    if (saved.captureMode !== before.captureMode) {
+    if (saved.captureMode !== before.captureMode && !background) {
       initCapture()
       tracker.setCapture(capture)
     }
+    syncTrackerControl()
     // Triggers `nativeTheme`'s 'updated' event, which resyncs the Windows
     // title-bar overlay colours to match.
     if (saved.theme !== before.theme) nativeTheme.themeSource = saved.theme
@@ -1025,12 +1163,25 @@ function registerIpc(): void {
       : { ok: false, message: 'There is no demo history to remove.' }
   })
 
-  ipcMain.handle(CHANNELS.reloadCapture, (): CaptureHealth => {
+  ipcMain.handle(CHANNELS.reloadCapture, async (): Promise<CaptureHealth> => {
+    if (background) {
+      // Permissions are the tracker's: have it ask again and report back.
+      background.command('permissions')
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      captureHealth = trackerHealth()
+      return captureHealth
+    }
     const health = initCapture()
     tracker.setCapture(capture)
     buildTrayMenu()
     broadcast(CHANNELS.statusEvent, statusNow())
     return health
+  })
+
+  // A Pomodoro lives in the window. While one runs, closing the window must
+  // not take the app with it.
+  ipcMain.on(CHANNELS.keepAlive, (_e, busy: boolean) => {
+    rendererBusy = !!busy
   })
 
   // First run saves the person's choices and the "done" marker in one write,
@@ -1043,6 +1194,7 @@ function registerIpc(): void {
     applyLoginItem(saved.launchAtLogin)
     if (saved.theme !== before.theme) nativeTheme.themeSource = saved.theme
     blocker?.sync()
+    syncTrackerControl()
     updater?.sync()
     broadcast(CHANNELS.dataEvent)
     return saved
@@ -1062,9 +1214,13 @@ function registerIpc(): void {
       // A focus session against a paused tracker would record nothing, so
       // starting one resumes tracking rather than quietly producing an empty
       // block 45 minutes later.
-      if (tracker.status.paused) tracker.resume()
+      if (tracker.status.paused) {
+        if (background) background.command('resume')
+        else tracker.resume()
+      }
       buildTrayMenu()
       blocker?.sync()
+      syncTrackerControl()
       const status = statusNow()
       broadcast(CHANNELS.statusEvent, status)
       return { ok: true, status, focus: activeFocus }
@@ -1124,12 +1280,17 @@ if (!app.requestSingleInstanceLock()) {
   }
   app.quit()
 } else {
-  app.on('second-instance', showWindow)
+  app.on('second-instance', (_e, argv) => handleLaunchArgs(argv))
 
   void app.whenReady().then(async () => {
     // Notifications on Windows attribute to an AppUserModelID; without one they
     // arrive from "electron.app.OpenTime" and cannot be configured by the user.
     if (process.platform === 'win32') app.setAppUserModelId('app.opentime.desktop')
+    // A start that will show no window (sign-in, a break nudge) should not
+    // bounce an icon in the Dock on its way through.
+    if (process.argv.includes(HIDDEN_FLAG) || process.argv.some((a) => a.startsWith('--break-notice='))) {
+      app.dock?.hide()
+    }
 
     storage = new FileStorage(app.getPath('userData'))
     await storage.init()
@@ -1156,11 +1317,26 @@ if (!app.requestSingleInstanceLock()) {
     }
 
     await loadTokens()
-    initCapture()
+    const settings = storage.getSettings()
+    const binary = settings.captureMode === 'demo' || process.argv.includes('--in-process') ? null : trackerBinary()
+    if (binary) {
+      background = new BackgroundTracker({
+        binary,
+        dataDirectory: storage.dataDirectory,
+        appPath: process.execPath,
+        // From source the program is Electron itself and needs to be told
+        // which app to run.
+        appArgs: app.isPackaged ? [] : [app.getAppPath()],
+        appVersion: app.getVersion(),
+        headless: process.argv.includes('--test-offscreen'),
+      })
+      captureHealth = trackerHealth()
+    } else {
+      initCapture()
+    }
     await seedDemoHistoryIfNeeded()
     await applyRetention()
 
-    const settings = storage.getSettings()
     // Drives `nativeTheme.shouldUseDarkColors`, which `createWindow` and
     // `syncTitleBarOverlay` read — this is what makes "system" resolve to the
     // real OS theme instead of always reading as light.
@@ -1170,7 +1346,25 @@ if (!app.requestSingleInstanceLock()) {
     // (no --hidden, or an old install path) matches this build.
     applyLoginItem(settings.launchAtLogin)
 
-    tracker = new Tracker(
+    if (background) {
+      const engine = new SpoolEngine(storage, settings, storage.getProjects(), storage.getRules(), () => {
+        if (catchingUp) return
+        broadcast(CHANNELS.statusEvent, statusNow())
+        broadcast(CHANNELS.dataEvent)
+      })
+      tracker = engine.tracker
+      capture = engine.capture
+      follower = new SpoolFollower(background.dir, engine)
+      background.control(controlFor(settings, false))
+      await background.ensure()
+      captureHealth = trackerHealth()
+      // Everything the tracker saw while this window was shut becomes history
+      // now, before there is a window to show it in.
+      catchingUp = true
+      await follower.load()
+      await follower.poll().catch((err) => console.error('[spool] catch-up failed:', err))
+      catchingUp = false
+    } else tracker = new Tracker(
       {
         capture,
         storage,
@@ -1211,35 +1405,58 @@ if (!app.requestSingleInstanceLock()) {
     updater = new Updater({
       publish: (state) => broadcast(CHANNELS.updateEvent, state),
       autoCheckEnabled: () => storage.getSettings().checkForUpdates,
-      prepareToQuit,
+      // The installer replaces the tracker's file too, so it has to be
+      // stopped first. The updated app starts the new one.
+      prepareToQuit: async () => {
+        await prepareToQuit()
+        await background?.quit()
+      },
     })
     updater.sync()
 
     registerIpc()
 
-    // The tray comes first: a window started hidden at sign-in needs it to
-    // exist, or there would be no way back to the app.
-    try {
-      tray = new Tray(trayIcon())
-      buildTrayMenu()
-      tray.on('click', showWindow)
-    } catch (err) {
-      // No system tray (some Linux sessions) — the app is still fully usable.
-      console.error('[main] tray unavailable:', err)
+    if (background) {
+      // The tracker has the tray icon and the shortcuts. This process was
+      // started for one of three things: to make sure the tracker is running
+      // (sign-in), to show a break nudge, or to show the window.
+      startFollowing(1000)
+      const notice = process.argv.find((a) => a.startsWith('--break-notice='))
+      if (notice || process.argv.includes(HIDDEN_FLAG)) {
+        if (notice) showBreakNotice(Number(notice.split('=')[1]) || 0)
+        // Long enough for the notice to be handed to the system, then leave,
+        // unless a window was asked for in the meantime.
+        setTimeout(() => {
+          if (!mainWindow) app.quit()
+        }, notice ? 6000 : 0)
+      } else {
+        createWindow()
+      }
+    } else {
+      // The tray comes first: a window started hidden at sign-in needs it to
+      // exist, or there would be no way back to the app.
+      try {
+        tray = new Tray(trayIcon())
+        buildTrayMenu()
+        tray.on('click', showWindow)
+      } catch (err) {
+        // No system tray (some Linux sessions) — the app is still fully usable.
+        console.error('[main] tray unavailable:', err)
+      }
+
+      // At sign-in OpenTime starts in the tray with no window at all: tracking
+      // needs only this process, and a hidden window would hold a renderer
+      // (and its memory) that nobody is looking at. The tray icon or
+      // Ctrl+Alt+O builds the window when someone wants it.
+      if (!(process.argv.includes(HIDDEN_FLAG) && tray)) createWindow()
+
+      tracker.start()
+      registerGlobalShortcuts()
+
+      // Come back promptly on wake/unlock instead of waiting out the heartbeat.
+      powerMonitor.on('resume', () => tracker.wake())
+      powerMonitor.on('unlock-screen', () => tracker.wake())
     }
-
-    // At sign-in OpenTime starts in the tray with no window at all: tracking
-    // needs only this process, and a hidden window would hold a renderer
-    // (and its memory) that nobody is looking at. The tray icon or
-    // Ctrl+Alt+O builds the window when someone wants it.
-    if (!(process.argv.includes(HIDDEN_FLAG) && tray)) createWindow()
-
-    tracker.start()
-    registerGlobalShortcuts()
-
-    // Come back promptly on wake/unlock instead of waiting out the heartbeat.
-    powerMonitor.on('resume', () => tracker.wake())
-    powerMonitor.on('unlock-screen', () => tracker.wake())
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()
@@ -1247,6 +1464,11 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.on('window-all-closed', () => {
+    // With the background tracker, no window means nothing left to do here.
+    if (background) {
+      app.quit()
+      return
+    }
     // Keep tracking in the tray on Windows/Linux; macOS keeps the app alive
     // by convention anyway.
     if (!tray && process.platform !== 'darwin') app.quit()

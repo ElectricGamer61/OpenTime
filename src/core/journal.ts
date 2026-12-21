@@ -41,7 +41,11 @@ export function recordKeys(record: JournalRecord): string[] {
 export function foldRecord(day: DayRecord, key: string, record: JournalRecord): void {
   switch (record.op) {
     case 'appendSessions': {
-      const incoming = record.days[key] || []
+      // A session already here is not added twice. Sessions built from the
+      // tracker's log carry an id made from their start time, so replaying
+      // the same stretch of log after a crash lands on the same ids.
+      const have = new Set(day.sessions.map((s) => s.id))
+      const incoming = (record.days[key] || []).filter((s) => !have.has(s.id))
       const list = day.sessions
       const tail = list[list.length - 1]
       list.push(...incoming)
@@ -54,7 +58,8 @@ export function foldRecord(day: DayRecord, key: string, record: JournalRecord): 
       day.sessions = sortSessions([...record.sessions])
       break
     case 'appendIdle':
-      day.idle.push(record.block)
+      // Same reason as above: a replayed away block is the same block.
+      if (!day.idle.some((b) => b.startTime === record.block.startTime)) day.idle.push(record.block)
       break
     case 'putIdle':
       day.idle = [...record.blocks]

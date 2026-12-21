@@ -1,5 +1,7 @@
-// Measure what OpenTime costs while it sits in the tray: process count,
-// memory (the figure Task Manager shows) and CPU over a quiet minute.
+// Measure what the app itself costs: process count, memory (the figure Task
+// Manager shows) and CPU over a quiet minute. Without --window this is the
+// app tracking from the tray on its own, which is what a build without the
+// background tracker does; with the tracker, see scripts/verify-tracker.mjs.
 //
 //   node scripts/measure.mjs [--window] [--seconds 60] [--exe <path>] [--budget <MB>] [-- extra electron args]
 //
@@ -33,7 +35,7 @@ const args = [
   `--user-data-dir=${userData}`,
   '--test-offscreen',
   '--mute-audio',
-  ...(flag('--window') ? [] : ['--hidden']),
+  ...(flag('--window') ? [] : ['--hidden', '--in-process']),
   ...extra,
 ]
 const child = spawn(bin, args, { cwd: ROOT, stdio: 'ignore' })

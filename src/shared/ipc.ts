@@ -44,6 +44,7 @@ export const CHANNELS = {
   startFocus: 'opentime:startFocus',
   endFocus: 'opentime:endFocus',
   extendFocus: 'opentime:extendFocus',
+  keepAlive: 'opentime:keepAlive',
   checkForUpdates: 'opentime:checkForUpdates',
   installUpdate: 'opentime:installUpdate',
   openFeedback: 'opentime:openFeedback',
@@ -279,6 +280,12 @@ export interface OpenTimeApi {
   endFocus(): Promise<FocusEndResult>
   /** Push the planned end out by `minutes`. Never shortens a session. */
   extendFocus(minutes: number): Promise<FocusStartResult>
+  /**
+   * Tell the app the window is running something that has to outlive it
+   * being closed (a Pomodoro), so closing hides the window instead of
+   * ending the app.
+   */
+  keepAlive(busy: boolean): void
   /** Ask GitHub for a newer release now, whatever the automatic setting. */
   checkForUpdates(): Promise<UpdateState>
   /** Download the newer release, then restart into it. Data is untouched. */

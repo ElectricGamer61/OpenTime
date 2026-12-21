@@ -335,6 +335,7 @@ function createBrowserFallback(): OpenTimeApi {
       statusListeners.forEach((fn) => fn(s))
       return { ok: true, status: s, focus: activeFocus }
     },
+    keepAlive() {},
     async extendFocus(minutes) {
       if (!activeFocus) {
         return { ok: false, message: 'No focus session is running.', status: status() }

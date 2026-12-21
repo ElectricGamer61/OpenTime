@@ -351,8 +351,10 @@ src/
     demo.ts        seeded generator for demo history and the demo adapter
     defaults.ts    factory settings, projects, seed rules, settings validation
   main/          Electron main process
-    main.ts        window, tray, IPC, boot
-    tracker.ts     the active/idle polling state machine
+    main.ts        window, IPC, boot
+    background.ts  starting and talking to the background tracker
+    spool.ts       reading the tracker's log into history
+    tracker.ts     the active/idle state machine
     capture/       Capture interface + native and demo adapters
     storage/       Storage interface + the sharded, journalled file store
     edits/         applying a correction to the store
@@ -422,19 +424,41 @@ with esbuild in ~10 ms, so a renderer change never rebuilds the main process.
 **The window is allowed to be throttled.** `backgroundThrottling` stays on;
 tracking lives in the main process and does not need the window awake.
 
-**No window, no window cost.** Closing the window destroys it, and starting at
-sign-in builds none until you open it.
+**Tracking is a 1 MB program.** What runs all day is not the app. It is
+`native/tracker`, a small Rust program (700 kB on disk, 1 to 2 MB of memory
+on Windows 11) that owns the tray icon, looks at the front window every few
+seconds and appends a line to a log. It does not sort, total or store
+history. The app is only the window: when it opens it replays the log through
+the same engine that used to do the looking (`src/main/spool.ts`), and when
+its window closes it exits. A focus session, a Pomodoro or playing music keeps
+it alive with the window hidden until that ends.
 
-**Two processes, about 25 MB.** In the tray OpenTime is one main process and a
-small graphics process: about 25 MB of memory and under 0.1% of one core,
-measured on Windows 11 with `npm run measure`. The window is drawn on the CPU
-and the network runs inside the main process, which removes Chromium's usual
-GPU and network processes (it was 49 MB in three). The update library loads
-only when an update is checked for, nothing on screen animates forever, and
-the window's clocks stop while it is hidden. The browser address reader is a
-5 kB program using about 5 MB; it starts with the first browser window and
-stops when no browser has been in front for three minutes. CI fails a build
-whose installed tray footprint is over 45 MB.
+The two talk through small files in `<data>/tracker/`: the log, the tracker's
+state, the settings the app hands it, and a one-line request to pause, resume
+or quit. No sockets, and nothing the app needs to be running for. The app
+remembers its place in the log together with the session still open, so
+closing and reopening it does not cut a session in two, and sessions built
+from the log take their id from their start time, so reading the same stretch
+twice (after a crash) changes nothing. The log is started afresh every 15
+minutes and a finished file is deleted once read.
+
+`node scripts/verify-tracker.mjs` checks the whole arrangement with the real
+programs, and CI runs it against the installed app with a 12 MB budget for the
+tracker. Reading a browser's address is part of the tracker: on Windows a
+thread asks UI Automation for the address bar and is let go after three
+minutes with no browser in front (1.8 MB with it loaded); on a Mac the browser
+is asked directly.
+
+**The window is light too.** While open, the app is three processes and about
+55 MB: the window is drawn on the CPU and the network runs inside the main
+process, which removes Chromium's usual GPU and network processes. The update
+library loads only when an update is checked for, nothing on screen animates
+forever, and the window's clocks stop while it is hidden.
+
+**Without the tracker the app still tracks.** A build with no tracker program
+(a source checkout without Rust, Linux, or example data) does the looking in
+the main process and stays in the tray itself, as every version before 0.7
+did: two processes and about 25 MB (`npm run measure`).
 
 ---
 
@@ -575,8 +599,11 @@ the demo history includes plausible meetings so the overlay is visible.
 - **No screenshots, ever.** OpenTime records metadata, not pixels.
 - **Addresses are reduced to the site.** `https://mail.example.com/inbox/thread?token=…`
   is stored as `mail.example.com`. The query and fragment are dropped the moment
-  the address is read; the page path is used in memory to match a project (a
-  repository, a course) and is never written to disk. A test asserts this.
+  the address is read. The page path is used to match a project (a repository,
+  a course) and never reaches your history; a test asserts this. It does pass
+  through the background tracker's log on its way to the app: that log is
+  started afresh every 15 minutes and each finished file is deleted once the
+  app has read it.
 - **Addresses are read for browsers only**, from the address bar, the same way a
   screen reader does. Nothing is read from the page itself.
 - **Private apps.** Anything on the ignore list is never recorded, and any open
