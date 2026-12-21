@@ -198,7 +198,9 @@ export function classifyProbeFailure(result: {
  * napi is not catchable by `try/catch`, so probing in-process would mean the
  * app dies at boot on those systems instead of falling back.
  *
- * One `spawnSync` at startup, and only when native capture is on the table.
+ * Only where that can happen. On Windows and macOS the module either loads or
+ * throws an ordinary error, so it is loaded directly (see `probeNative`) and
+ * startup does not pay for a second process.
  */
 function probeNativeOutOfProcess(): ProbeResult {
   const script = `
@@ -219,6 +221,24 @@ function probeNativeOutOfProcess(): ProbeResult {
     encoding: 'utf8',
   })
   return classifyProbeFailure(result)
+}
+
+/** Load the module here, in this process, and read one window. */
+function probeNativeInProcess(): ProbeResult {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const xwin = require('@miniben90/x-win') as XWinModule
+    xwin.activeWindow()
+    return { ok: true }
+  } catch (err) {
+    return classifyProbeFailure({ status: 1, signal: null, stderr: String((err as Error)?.message || err) })
+  }
+}
+
+function probeNative(): ProbeResult {
+  return process.platform === 'win32' || process.platform === 'darwin'
+    ? probeNativeInProcess()
+    : probeNativeOutOfProcess()
 }
 
 /**
@@ -244,7 +264,7 @@ export function createCapture(
 ): CaptureProbe {
   if (mode === 'demo') return { capture: new DemoCapture(), reason: 'demo mode selected in Settings' }
 
-  const probe = probeNativeOutOfProcess()
+  const probe = probeNative()
   if (probe.ok) {
     try {
       // eslint-disable-next-line @typescript-eslint/no-var-requires

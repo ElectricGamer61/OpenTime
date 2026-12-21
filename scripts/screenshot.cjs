@@ -32,6 +32,8 @@ const TABS = [
 ]
 
 app.disableHardwareAcceleration()
+// These scripts click through the music player. Nobody should hear that.
+app.commandLine.appendSwitch('mute-audio')
 
 async function main() {
 await app.whenReady()

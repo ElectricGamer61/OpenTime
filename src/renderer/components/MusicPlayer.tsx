@@ -1,7 +1,7 @@
 /**
- * The music player on the rail.
+ * The music player: the small half of the rail's bar, next to Start focus.
  *
- * Its own thing, apart from Focus: one short list of music and ambient
+ * Beside Focus but its own thing: one short list of music and ambient
  * sounds. Click one to play it, click it again to pause, and set the volume.
  * It never touches tracked time. `useMusicPlayer` owns the audio; this is
  * only the trigger and the popover.
@@ -102,10 +102,10 @@ export function MusicPlayerControl({ player }: { player: MusicPlayerState }) {
         className={`music-player-trigger${player.playing ? ' on' : ''}`}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        title={player.playing ? `Playing ${soundLabel(player.track)}` : 'Music'}
+        title={player.playing ? `Playing ${soundLabel(player.track)}` : 'Music and sounds'}
+        aria-label={player.playing ? `Playing ${soundLabel(player.track)}` : 'Music and sounds'}
       >
         <IconMusic size={16} />
-        <span className="nav-label">{player.playing ? soundLabel(player.track) : 'Music'}</span>
         {player.playing ? <i className="music-player-dot" aria-hidden="true" /> : null}
       </button>
 

@@ -47,7 +47,7 @@ export function usePomodoro(app: OpenTimeState) {
   const [run, setRun] = useState<PomodoroRun | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const now = useNow(1000)
+  const now = useNow(1000, run !== null)
   const runRef = useRef(run)
   runRef.current = run
   /**

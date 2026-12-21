@@ -495,6 +495,13 @@ button.update-chip:hover {
   transform: rotate(180deg);
 }
 
+/* Folded, the rail is too narrow for the mark and the button side by side
+   (they used to overlap), so the mark sits above the button. */
+.app.rail-collapsed .rail-top {
+  flex-direction: column;
+  gap: 6px;
+}
+
 .rail-nav {
   display: grid;
   gap: 2px;
@@ -625,21 +632,10 @@ button.update-chip:hover {
 
 .rail-status.tracking .beat {
   background: var(--productive);
-  animation: beat 2.4s var(--ease) infinite;
 }
 
 .rail-status.paused .beat {
   background: var(--accent);
-}
-
-@keyframes beat {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--productive) 50%, transparent);
-  }
-  60% {
-    box-shadow: 0 0 0 6px color-mix(in srgb, var(--productive) 0%, transparent);
-  }
 }
 
 .rail-meta {
@@ -1086,38 +1082,6 @@ button.update-chip:hover {
   box-shadow: var(--shadow);
 }
 
-/* A single slow sheen travelling across the hero card. It is the only
-   ambient animation in the app and is deliberately almost invisible. */
-.now::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    100deg,
-    transparent 30%,
-    color-mix(in srgb, var(--accent) 6%, transparent) 48%,
-    transparent 66%
-  );
-  transform: translateX(-60%);
-  animation: sheen 9s var(--ease) infinite;
-  pointer-events: none;
-}
-
-.now.is-paused::after {
-  animation: none;
-  opacity: 0;
-}
-
-@keyframes sheen {
-  0% {
-    transform: translateX(-60%);
-  }
-  55%,
-  100% {
-    transform: translateX(60%);
-  }
-}
-
 .now > * {
   position: relative;
   z-index: 1;
@@ -1142,7 +1106,6 @@ button.update-chip:hover {
   border-radius: 999px;
   border: 1px solid var(--accent);
   opacity: 0.5;
-  animation: pulse 2.8s var(--ease) infinite;
 }
 
 .now-beacon.paused {
@@ -1151,23 +1114,8 @@ button.update-chip:hover {
 }
 
 .now-beacon.paused::after {
-  animation: none;
   opacity: 0.16;
   border-color: var(--line);
-}
-
-@keyframes pulse {
-  0% {
-    transform: scale(1);
-    opacity: 0.5;
-  }
-  70% {
-    transform: scale(1.4);
-    opacity: 0;
-  }
-  100% {
-    opacity: 0;
-  }
 }
 
 .now-body {
@@ -3982,33 +3930,60 @@ button.update-chip:hover {
 
 /* ── Focus sessions ─────────────────────────────────────────────────────── */
 
-/* The rail's call to action. Given its own padded block rather than dropped
-   into `.rail-nav`, because a filled button inside a list of quiet nav items
-   reads as an eighth destination rather than as an action. */
+/* The rail's bar: Start focus and Music, side by side in one frame. Given
+   its own padded block rather than dropped into `.rail-nav`, because a
+   filled button inside a list of quiet nav items reads as one more
+   destination rather than as an action. */
 .rail-cta {
   margin-top: auto;
-  padding: var(--gap-2) 10px 0;
+  /* Flush with the nav rows above it, so the rail keeps one left edge. */
+  padding: var(--gap-2) 0 0;
 }
 
-.btn.focus-start,
-.music-player-trigger,
-.focus-chip {
-  width: 100%;
+.rail-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius-sm) + 4px);
+  background: var(--surface-2);
+}
+
+.rail-bar > .btn.focus-start,
+.rail-bar > .focus-chip {
+  flex: 1 1 auto;
+  min-width: 0;
   justify-content: center;
-  gap: 8px;
-  padding-block: 9px;
+  gap: 6px;
+  padding: 8px 6px;
   font-size: 12.5px;
+  white-space: nowrap;
+  border-radius: var(--radius-sm);
+}
+
+/* The bar sits on the status block at the foot of the rail, not adrift
+   halfway down it. */
+.rail-cta + .rail-footer {
+  margin-top: 12px;
+}
+
+.music-player-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
 }
 
 .music-player-trigger {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   position: relative;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--surface-2);
+  width: 32px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--text-dim);
-  font-weight: 550;
   transition: background var(--fast) var(--ease), color var(--fast) var(--ease),
     border-color var(--fast) var(--ease);
 }
@@ -4018,59 +3993,42 @@ button.update-chip:hover {
   color: var(--text);
 }
 
-.music-player-trigger.on {
+.music-player-trigger.on,
+.music-player-trigger[aria-expanded='true'] {
   border-color: var(--accent-line);
   background: var(--accent-soft);
   color: var(--accent-hi);
 }
 
-/* The rail trigger sits among plain ghost nav rows, not among bordered pill
-   buttons, so here alone it drops the border/fill and reads as one more
-   quiet rail control instead of a stray card. */
-.rail-music .music-player-trigger {
-  border-radius: var(--radius-sm);
-  border-color: transparent;
-  background: transparent;
-}
-
-.rail-music .music-player-trigger:hover {
-  background: var(--surface-3);
-}
-
-.rail-music .music-player-trigger.on {
-  background: transparent;
-  color: var(--accent-hi);
-}
-
-.rail-music {
-  margin-top: 6px;
-}
-
-.music-player-wrap {
-  position: relative;
-  width: 100%;
-}
-
 .music-player-dot {
   position: absolute;
-  top: 7px;
-  right: 7px;
+  top: 5px;
+  right: 5px;
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--accent-hi);
 }
 
-.app.rail-collapsed .rail-cta {
-  padding-inline: 6px;
+/* Collapsed, the bar stands on end: two icons, one above the other. */
+.app.rail-collapsed .rail-bar {
+  flex-direction: column;
+  padding: 3px;
 }
 
-/* Collapsed, the button is the icon and nothing else — the label is clipped
-   away everywhere else in the rail for the same reason. */
+.app.rail-collapsed .music-player-trigger {
+  width: 100%;
+  height: 32px;
+}
+
 .app.rail-collapsed .btn.focus-start .nav-label,
-.app.rail-collapsed .music-player-trigger .nav-label,
 .app.rail-collapsed .focus-chip .nav-label {
   display: none;
+}
+
+.app.rail-collapsed .rail-bar > .btn.focus-start,
+.app.rail-collapsed .rail-bar > .focus-chip {
+  padding-inline: 0;
 }
 
 .focus-chip {

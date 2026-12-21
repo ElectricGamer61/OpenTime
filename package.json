@@ -1,7 +1,7 @@
 {
   "name": "opentime",
   "productName": "OpenTime",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "OpenTime — a lean, local-first automatic time tracker for Windows and macOS.",
   "private": true,
   "license": "Apache-2.0",
@@ -19,7 +19,8 @@
     "start": "npm run build && electron .",
     "icons": "node scripts/make-icons.mjs",
     "package:win": "npm run build && node scripts/prepare-win-redist.mjs && electron-builder --win --publish never",
-    "package:mac": "npm run build && electron-builder --mac --publish never"
+    "package:mac": "npm run build && electron-builder --mac --publish never",
+    "measure": "npm run build && node scripts/measure.mjs"
   },
   "optionalDependencies": {
     "@miniben90/x-win": "^1.10.0"
