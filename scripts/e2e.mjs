@@ -180,7 +180,7 @@ async function main() {
   // grandchild — which then survives the run, holds the CDP port, and makes the
   // NEXT run silently attach to a stale instance. Own the process group.
   const child = spawn(path.join(ROOT, 'node_modules/electron/dist/electron'),
-    ['.', `--user-data-dir=${USER_DATA}`, '--disable-gpu', '--test-offscreen', `--inspect=${INSPECT_PORT}`,
+    ['.', `--user-data-dir=${USER_DATA}`, '--disable-gpu', '--test-offscreen', '--mute-audio', `--inspect=${INSPECT_PORT}`,
      `--remote-debugging-port=${PORT}`, '--remote-allow-origins=*'], {
     cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], detached: true,
   })
@@ -690,11 +690,15 @@ async function main() {
     // ── 7b. The music player, on its own ───────────────────────────────────
     // Renderer-only by design, so the check is DOM-level: open it from the
     // rail, play a track, pause it, switch to an ambient sound, move the
-    // volume, and confirm the day's stored sessions are untouched.
+    // volume, and confirm the day's stored sessions are untouched. Tracking
+    // is paused for the duration: the tracker saves sessions on its own
+    // schedule, and one landing mid-check would be blamed on the music.
     const music = await s.eval(`${REACT_SET}
       const key = ${JSON.stringify(boot.today.dayKey)}
+      await window.opentime.setTracking('pause')
+      await new Promise(r => setTimeout(r, 300))
       const before = (await window.opentime.getDay(key)).sessions.length
-      const trigger = document.querySelector('.rail-music .music-player-trigger')
+      const trigger = document.querySelector('.rail-bar .music-player-trigger')
       if (!trigger) return { err: 'no music trigger on the rail' }
       trigger.click(); await new Promise(r => setTimeout(r, 300))
       const menu = document.querySelector('.music-menu')
@@ -703,7 +707,7 @@ async function main() {
       const sounds = [...menu.querySelectorAll('.music-row')].map(b => b.textContent.trim())
       row('Whale song').click(); await new Promise(r => setTimeout(r, 300))
       const playing = row('Whale song').classList.contains('on')
-      const railSays = trigger.textContent.trim()
+      const railSays = trigger.getAttribute('aria-label')
       row('Whale song').click(); await new Promise(r => setTimeout(r, 200))
       const paused = !menu.querySelector('.music-row.on')
       row('Rain').click(); await new Promise(r => setTimeout(r, 300))
@@ -714,11 +718,12 @@ async function main() {
       document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
       await new Promise(r => setTimeout(r, 200))
       const after = (await window.opentime.getDay(key)).sessions.length
+      await window.opentime.setTracking('resume')
       return { sounds, playing, railSays, paused, rain, closed: !document.querySelector('.music-menu'),
                untouched: after === before }
     `)
     music.err ? fail('the music player plays music and sounds, and never tracks time', music.err)
-      : music.sounds.length === 8 && music.playing && music.railSays === 'Whale song' && music.paused &&
+      : music.sounds.length === 8 && music.playing && music.railSays === 'Playing Whale song' && music.paused &&
         music.rain && music.closed && music.untouched
         ? pass('the music player plays music and sounds, and never tracks time', 'Whale song → paused → Rain, volume set, day untouched')
         : fail('the music player plays music and sounds, and never tracks time', JSON.stringify(music))
@@ -1007,9 +1012,15 @@ async function main() {
       const sw = [...document.querySelectorAll('.settings-pane > .card')].find(c => !c.hidden).querySelector('.switch')
       if (!sw) return { err: 'no toggle switch on Settings' }
       const before = (await window.opentime.getBootstrap()).settings.launchAtLogin
-      sw.click(); await new Promise(r => setTimeout(r, 900))
+      sw.click()
+      // The save is debounced and the note follows it: wait for the note
+      // rather than for a fixed moment a busy machine may miss.
+      let note = ''
+      for (let i = 0; i < 40 && note !== 'Saved'; i++) {
+        await new Promise(r => setTimeout(r, 100))
+        note = document.querySelector('.saved-note')?.textContent.trim()
+      }
       const after = (await window.opentime.getBootstrap()).settings.launchAtLogin
-      const note = document.querySelector('.saved-note')?.textContent.trim()
       const noSave = ![...document.querySelectorAll('.page-head button')].some(x => x.textContent.trim() === 'Save')
       sw.click(); await new Promise(r => setTimeout(r, 900))
       return { before, after, note, noSave }

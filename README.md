@@ -423,10 +423,18 @@ with esbuild in ~10 ms, so a renderer change never rebuilds the main process.
 tracking lives in the main process and does not need the window awake.
 
 **No window, no window cost.** Closing the window destroys it, and starting at
-sign-in builds none until you open it, so tracking from the tray runs on about
-140 MB with no measurable CPU while idle (measured on Windows 11). The browser
-address reader is a 5 kB program using about 20 MB; it replaced a PowerShell
-helper that used 71 MB.
+sign-in builds none until you open it.
+
+**Two processes, about 25 MB.** In the tray OpenTime is one main process and a
+small graphics process: about 25 MB of memory and under 0.1% of one core,
+measured on Windows 11 with `npm run measure`. The window is drawn on the CPU
+and the network runs inside the main process, which removes Chromium's usual
+GPU and network processes (it was 49 MB in three). The update library loads
+only when an update is checked for, nothing on screen animates forever, and
+the window's clocks stop while it is hidden. The browser address reader is a
+5 kB program using about 5 MB; it starts with the first browser window and
+stops when no browser has been in front for three minutes. CI fails a build
+whose installed tray footprint is over 45 MB.
 
 ---
 

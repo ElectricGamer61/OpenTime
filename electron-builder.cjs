@@ -44,7 +44,13 @@ module.exports = {
   afterPack: adHocSignMac,
   appId: 'app.opentime.desktop',
   productName: 'OpenTime',
-  files: ['dist/**/*', 'package.json'],
+  // Source maps are for development; they are several times the size of the
+  // code they describe and nothing in the installed app reads them.
+  files: ['dist/**/*', '!dist/**/*.map', 'package.json'],
+  // The interface is English only. Chromium ships about fifty other language
+  // packs, tens of MB that would never be opened.
+  electronLanguages: ['en-US'],
+  compression: 'maximum',
   // The address-bar reader is a program the app starts, and Windows cannot
   // run an .exe from inside an asar archive.
   asarUnpack: ['dist/native/**'],

@@ -67,6 +67,28 @@ describe('WindowsAddressReader', () => {
     reader.dispose()
   })
 
+  it('lets the helper go when no browser has been in front for a while', async () => {
+    vi.useFakeTimers()
+    const helper = fakeHelper()
+    const reader = new WindowsAddressReader(helper.spawn)
+    // Coming and going all day is normal use, not a helper that keeps failing.
+    for (let round = 1; round <= 6; round += 1) {
+      const title = `Page ${round}`
+      expect(reader.read(title)).toBe('pending')
+      expect(helper.spawned).toHaveLength(round)
+      helper.spawned[round - 1].answer(title, 'example.com')
+      // Still in the browser: the helper stays for as long as it is asked.
+      await vi.advanceTimersByTimeAsync(2 * 60_000)
+      expect(reader.read(title)).toMatchObject({ host: 'example.com' })
+      helper.spawned[round - 1].answer(title, 'example.com')
+      await vi.advanceTimersByTimeAsync(2 * 60_000)
+      expect(helper.spawned).toHaveLength(round)
+      // Then three minutes somewhere else.
+      await vi.advanceTimersByTimeAsync(3 * 60_000)
+    }
+    reader.dispose()
+  })
+
   it('files the answer under the window the helper actually saw', async () => {
     const helper = fakeHelper()
     const reader = new WindowsAddressReader(helper.spawn)

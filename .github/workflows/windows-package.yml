@@ -168,6 +168,16 @@ jobs:
           node scripts/verify-install.mjs $exePath
           if ($LASTEXITCODE -ne 0) { throw "verify-install failed" }
 
+      # Being light is the point of the app, so it is checked like any other
+      # behaviour: the installed app, sitting in the tray with no window, has
+      # to stay inside a memory budget (it measures about 25 MB).
+      - name: Check the installed app stays light in the tray
+        shell: pwsh
+        run: |
+          $exePath = Join-Path $env:LOCALAPPDATA "Programs\OpenTime\OpenTime.exe"
+          node scripts/measure.mjs --exe $exePath --seconds 20 --budget 45
+          if ($LASTEXITCODE -ne 0) { throw "the tray footprint is over budget" }
+
       # electron-builder can only stamp build/icon.ico into the .exe's
       # resources (rcedit) on a real Windows host, and NSIS shortcut/installer
       # icon wiring can only be inspected the same way. Checks every place a
@@ -344,6 +354,13 @@ jobs:
           kill "$pid"
           test -f "$data/opentime/meta.json"
           echo "the packaged app ran and wrote its data folder"
+
+      # Reported, not budgeted: macOS counts shared system memory against
+      # every process, so the figure is not comparable with the Windows one.
+      - name: Report the tray footprint
+        run: |
+          app=$(ls -d release/mac-arm64/OpenTime.app 2>/dev/null || ls -d release/mac/OpenTime.app)
+          node scripts/measure.mjs --exe "$app/Contents/MacOS/OpenTime" --seconds 20
 
       - name: Attach the Mac build to the release
         env:

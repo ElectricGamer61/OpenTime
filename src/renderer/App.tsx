@@ -146,9 +146,14 @@ export function App() {
             ))}
           </div>
 
-          <FocusButton app={app} pomodoro={pomodoro} onStart={() => setFocusSetup(true)} />
-          <div className="rail-cta rail-music">
-            <MusicPlayerControl player={musicPlayer} />
+          {/* One bar for the two things you do rather than visit: start a
+              focus session, and put some sound on. Side by side, never mixed:
+              the music half has no effect on tracked time. */}
+          <div className="rail-cta">
+            <div className="rail-bar">
+              <FocusButton app={app} pomodoro={pomodoro} onStart={() => setFocusSetup(true)} />
+              <MusicPlayerControl player={musicPlayer} />
+            </div>
           </div>
           <RailFooter app={app} />
         </nav>
@@ -198,7 +203,7 @@ export function App() {
 }
 
 /**
- * The way into a focus session, pinned above the rail's status block.
+ * The way into a focus session: the wide half of the rail's bar.
  *
  * While one is running this becomes the countdown rather than disappearing:
  * the dock already carries the controls, and a rail that silently loses a
@@ -222,39 +227,33 @@ function FocusButton({
   if (pomodoro.run) {
     const work = pomodoro.run.phase === 'work'
     return (
-      <div className="rail-cta">
-        <div className={`focus-chip pomodoro-chip ${pomodoro.run.phase}`} title={pomodoro.run.label}>
-          <IconFocus size={16} />
-          <span className="nav-label">
-            <b>{clock(pomodoro.progress?.remainingSeconds ?? 0)}</b>
-            {pomodoro.run.paused ? 'paused' : work ? 'work' : 'break'}
-          </span>
-        </div>
+      <div className={`focus-chip pomodoro-chip ${pomodoro.run.phase}`} title={pomodoro.run.label}>
+        <IconFocus size={16} />
+        <span className="nav-label">
+          <b>{clock(pomodoro.progress?.remainingSeconds ?? 0)}</b>
+          {pomodoro.run.paused ? 'paused' : work ? 'work' : 'break'}
+        </span>
       </div>
     )
   }
 
   if (!focus) {
     return (
-      <div className="rail-cta">
-        <button className="btn primary focus-start" onClick={onStart}>
-          <IconFocus size={16} />
-          <span className="nav-label">Start focus</span>
-        </button>
-      </div>
+      <button className="btn primary focus-start" onClick={onStart} title="Start a focus session">
+        <IconFocus size={16} />
+        <span className="nav-label">Start focus</span>
+      </button>
     )
   }
 
   const progress = focusProgress(focus, now)
   return (
-    <div className="rail-cta">
-      <div className="focus-chip" title={focus.label}>
-        <IconFocus size={16} />
-        <span className="nav-label">
-          <b>{clock(progress.overrun ? progress.overrunSeconds : progress.remainingSeconds)}</b>
-          {progress.overrun ? 'over' : 'left'}
-        </span>
-      </div>
+    <div className="focus-chip" title={focus.label}>
+      <IconFocus size={16} />
+      <span className="nav-label">
+        <b>{clock(progress.overrun ? progress.overrunSeconds : progress.remainingSeconds)}</b>
+        {progress.overrun ? 'over' : 'left'}
+      </span>
     </div>
   )
 }

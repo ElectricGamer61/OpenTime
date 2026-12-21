@@ -9,7 +9,8 @@
  * UI Automation is a .NET API, so the reading happens in a tiny helper
  * program (src/native/address-helper.cs, about 20 MB while running) rather
  * than in Electron: started on the first browser window, it answers one line
- * per request and costs no CPU while idle. The capture loop never waits on
+ * per request, costs no CPU while idle, and is let go once no browser has
+ * been in front for a few minutes. The capture loop never waits on
  * it. A title it has not read yet comes back as 'pending', the session
  * builder holds that page's label until the next poll, and by then the answer
  * is in the cache.
@@ -40,6 +41,8 @@ const TIMEOUT_MS = 4_000
 /** The first answer also waits for the helper to start and load UI Automation. */
 const STARTUP_TIMEOUT_MS = 15_000
 const MAX_CACHE = 64
+/** With no browser in front for this long, the helper is stopped until the next one. */
+const IDLE_STOP_MS = 3 * 60_000
 /** Restarts allowed before giving up for the session: a machine that cannot run it never will. */
 const MAX_RESTARTS = 3
 
@@ -67,6 +70,7 @@ export class WindowsAddressReader implements AddressReader {
   private disabled = false
   /** Whether the running helper has answered once, so it is past its startup. */
   private warm = false
+  private idleTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor(
     private readonly spawnHelper: SpawnHelper = spawnHelperProgram,
@@ -75,6 +79,7 @@ export class WindowsAddressReader implements AddressReader {
 
   read(title: string): AddressRead {
     if (this.disabled) return null
+    this.touch()
     const hit = this.cache.get(title)
     if (hit) {
       const ttl = hit.value ? FOUND_TTL_MS : MISSING_TTL_MS
@@ -89,8 +94,21 @@ export class WindowsAddressReader implements AddressReader {
 
   dispose(): void {
     this.disabled = true
+    if (this.idleTimer) clearTimeout(this.idleTimer)
+    this.idleTimer = null
     this.clearInflight()
     this.stop()
+  }
+
+  /** A browser is in front: keep the helper, and start the clock on letting it go. */
+  private touch(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer)
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null
+      this.clearInflight()
+      this.stop()
+    }, IDLE_STOP_MS)
+    this.idleTimer.unref?.()
   }
 
   private request(title: string): void {

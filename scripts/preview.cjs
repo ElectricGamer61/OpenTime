@@ -91,6 +91,8 @@ const SHOTS = [
     name: 'review-block',
     steps: [click('.entry.session'), click('.popover-actions .icon-btn')],
   },
+  // The rail folded down to icons: the focus and music bar stands on end.
+  { name: 'rail-collapsed', steps: [click('.rail-collapse')] },
   {
     // The rail's music player, opened, with a sound playing.
     name: 'music-player',
@@ -112,6 +114,8 @@ const SHOTS = [
 ]
 
 app.disableHardwareAcceleration()
+// These scripts click through the music player. Nobody should hear that.
+app.commandLine.appendSwitch('mute-audio')
 
 async function main() {
   await app.whenReady()

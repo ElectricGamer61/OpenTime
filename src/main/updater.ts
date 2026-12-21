@@ -19,7 +19,7 @@
  */
 
 import { app } from 'electron'
-import { autoUpdater } from 'electron-updater'
+import type { AppUpdater } from 'electron-updater'
 
 import type { UpdateState } from '../shared/ipc'
 
@@ -51,10 +51,21 @@ export class Updater {
   private current: UpdateState
   private timer: NodeJS.Timeout | null = null
   private firstCheck: NodeJS.Timeout | null = null
+  private loaded: AppUpdater | null = null
 
   constructor(private deps: UpdaterDeps) {
     this.current = supported() ? { state: 'idle' } : { state: 'unsupported' }
-    if (!supported()) return
+  }
+
+  /**
+   * The update library, loaded on first use. It is three quarters of the main
+   * bundle, and most launches never check for anything.
+   */
+  private get updater(): AppUpdater {
+    if (this.loaded) return this.loaded
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { autoUpdater } = require('electron-updater') as typeof import('electron-updater')
+    this.loaded = autoUpdater
 
     autoUpdater.autoDownload = false
     autoUpdater.autoInstallOnAppQuit = false
@@ -75,6 +86,7 @@ export class Updater {
     autoUpdater.on('error', (err) =>
       this.set({ state: 'error', version: this.current.version, message: friendly(err) })
     )
+    return autoUpdater
   }
 
   get state(): UpdateState {
@@ -101,7 +113,7 @@ export class Updater {
     // Never interrupt a download or an install with a fresh check.
     if (this.current.state === 'downloading' || this.current.state === 'installing') return this.current
     try {
-      await autoUpdater.checkForUpdates()
+      await this.updater.checkForUpdates()
     } catch (err) {
       this.set({ state: 'error', message: friendly(err) })
     }
@@ -114,11 +126,11 @@ export class Updater {
     const version = this.current.version
     try {
       this.set({ state: 'downloading', version, percent: 0 })
-      await autoUpdater.downloadUpdate()
+      await this.updater.downloadUpdate()
       this.set({ state: 'installing', version })
       await this.deps.prepareToQuit()
       // Silent install, then relaunch: the person already said "update now".
-      autoUpdater.quitAndInstall(true, true)
+      this.updater.quitAndInstall(true, true)
       // Tracking is already stopped. If the installer never took over, do not
       // leave a running app that silently records nothing: restart as-is.
       setTimeout(() => {

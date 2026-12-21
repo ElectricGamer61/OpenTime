@@ -429,13 +429,28 @@ export function useOpenTime(): OpenTimeState {
 
 /**
  * A ticking clock, isolated so only the components that display live seconds
- * re-render each second — the dashboard aggregates never do.
+ * re-render each second — the dashboard aggregates never do. It stops while
+ * the window is hidden or minimised, and catches up the moment it is back.
+ * `always` is for the one clock that does work rather than display: the
+ * Pomodoro timer changes phase off it, seen or not.
  */
-export function useNow(intervalMs = 1000): number {
+export function useNow(intervalMs = 1000, always = false): number {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), intervalMs)
-    return () => clearInterval(timer)
-  }, [intervalMs])
+    let timer: ReturnType<typeof setInterval> | null = null
+    const sync = () => {
+      if (timer) clearInterval(timer)
+      timer = null
+      if (document.hidden && !always) return
+      setNow(Date.now())
+      timer = setInterval(() => setNow(Date.now()), intervalMs)
+    }
+    sync()
+    document.addEventListener('visibilitychange', sync)
+    return () => {
+      document.removeEventListener('visibilitychange', sync)
+      if (timer) clearInterval(timer)
+    }
+  }, [intervalMs, always])
   return now
 }
